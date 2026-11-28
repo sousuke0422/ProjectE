@@ -4,6 +4,7 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 
 import moze_intel.projecte.gameObjs.ObjHandler;
+import moze_intel.projecte.gameObjs.container.inventory.TransmutationConsume;
 import moze_intel.projecte.gameObjs.container.inventory.TransmutationInventory;
 import moze_intel.projecte.utils.EMCHelper;
 
@@ -24,20 +25,27 @@ public class SlotConsume extends Slot {
 
         ItemStack cache = stack.copy();
 
+        // At the maximum the items are only learned and destroyed: adding their EMC would change nothing, and an
+        // overflowed (negative) value would cancel the stored EMC.
+        boolean maxed = inv.hasMaxedEmc();
         double toAdd = 0;
 
-        while (!inv.hasMaxedEmc() && stack.stackSize > 0) {
-            toAdd += EMCHelper.getEmcValue(stack);
+        while (stack.stackSize > 0) {
+            if (!maxed) {
+                toAdd += EMCHelper.getEmcValue(stack);
+            }
             stack.stackSize--;
         }
 
-        inv.addEmc(toAdd);
+        if (!maxed) {
+            inv.addEmc(toAdd);
+        }
         this.onSlotChanged();
         inv.handleKnowledge(cache);
     }
 
     @Override
     public boolean isItemValid(ItemStack stack) {
-        return !inv.hasMaxedEmc() && (EMCHelper.doesItemHaveEmc(stack) || stack.getItem() == ObjHandler.tome);
+        return TransmutationConsume.accepts(EMCHelper.doesItemHaveEmc(stack), stack.getItem() == ObjHandler.tome);
     }
 }
