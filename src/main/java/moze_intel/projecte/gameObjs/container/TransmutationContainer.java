@@ -106,7 +106,10 @@ public class TransmutationContainer extends Container {
             }
 
             while (stack.stackSize > 0) {
-                transmutationInventory.addEmc(emc);
+                // Once the EMC is at its maximum the rest is only learned and destroyed (see SlotConsume).
+                if (!transmutationInventory.hasMaxedEmc()) {
+                    transmutationInventory.addEmc(emc);
+                }
                 --stack.stackSize;
             }
 
