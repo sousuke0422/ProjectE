@@ -20,6 +20,7 @@
 * CHANGED: Ring of Arcana fire row has a cooldown (`misc.arcanaFireRowCooldown`, default 20 ticks; 0 for the old behaviour) only places fire where it can stay, and plays the power sound when it is placed.
 * FIXED: Ring of Arcana crashed on right-click when its stack had no NBT yet (fresh from creative or /give).
 * FIXED: Ring and amulet area effects were shifted by one block at negative coordinates.
+* CHANGED: Transmutation Table and Tablet: when the stored EMC is at its maximum, items with an EMC value put into the burn slot (click or shift-click) are no longer refused; they are learned if unknown and then destroyed.
 
 ###Version 2.4.0
 * NOTICE: This build is in no way affiliated with the official version.

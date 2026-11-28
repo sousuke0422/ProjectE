@@ -4,6 +4,7 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 
 import moze_intel.projecte.gameObjs.ObjHandler;
+import moze_intel.projecte.gameObjs.container.inventory.TransmutationConsume;
 import moze_intel.projecte.gameObjs.container.inventory.TransmutationInventory;
 import moze_intel.projecte.utils.EMCHelper;
 
@@ -26,7 +27,7 @@ public class SlotConsume extends Slot {
 
         double toAdd = 0;
 
-        while (!inv.hasMaxedEmc() && stack.stackSize > 0) {
+        while (stack.stackSize > 0) {
             toAdd += EMCHelper.getEmcValue(stack);
             stack.stackSize--;
         }
@@ -38,6 +39,6 @@ public class SlotConsume extends Slot {
 
     @Override
     public boolean isItemValid(ItemStack stack) {
-        return !inv.hasMaxedEmc() && (EMCHelper.doesItemHaveEmc(stack) || stack.getItem() == ObjHandler.tome);
+        return TransmutationConsume.accepts(EMCHelper.doesItemHaveEmc(stack), stack.getItem() == ObjHandler.tome);
     }
 }

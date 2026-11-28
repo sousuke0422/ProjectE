@@ -105,7 +105,7 @@ public class TransmutationContainer extends Container {
                 return null;
             }
 
-            while (!transmutationInventory.hasMaxedEmc() && stack.stackSize > 0) {
+            while (stack.stackSize > 0) {
                 transmutationInventory.addEmc(emc);
                 --stack.stackSize;
             }
