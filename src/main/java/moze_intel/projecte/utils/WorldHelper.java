@@ -98,9 +98,6 @@ public final class WorldHelper {
 
     public static Set<Class<? extends Entity>> swrgBlacklist = Sets.newHashSet();
 
-    /** The random ring effects touch each block position once in this many calls on average. */
-    private static final int RANDOM_EFFECT_ODDS = 128;
-
     public static boolean blacklistInterdiction(Class<? extends Entity> clazz) {
         if (!interdictionBlacklist.contains(clazz)) {
             interdictionBlacklist.add(clazz);
@@ -166,7 +163,7 @@ public final class WorldHelper {
      * Turns water to ice and lays snow on solid ground inside the box.
      *
      * @param player whose permissions are checked; null for none (a pedestal)
-     * @param random true to affect each position with a chance of 1 in {@link #RANDOM_EFFECT_ODDS} per call, false
+     * @param random true to affect each position with a chance of 1 in {@link RandomPicks#ODDS} per call, false
      *               for every position
      */
     public static void freezeInBoundingBox(World world, AxisAlignedBB box, EntityPlayer player, boolean random) {
@@ -180,7 +177,7 @@ public final class WorldHelper {
         if (random) {
             // Same rate per position as rolling for each of them, without visiting them all
             Random rand = world.rand;
-            for (int n = randomPicks(rand, sizeX * sizeY * sizeZ); n > 0; n--) {
+            for (int n = RandomPicks.count(rand, sizeX * sizeY * sizeZ); n > 0; n--) {
                 freezeAt(
                     world,
                     minX + rand.nextInt(sizeX),
@@ -216,18 +213,6 @@ public final class WorldHelper {
         } else {
             world.setBlock(x, y, z, with);
         }
-    }
-
-    /**
-     * How many positions to pick out of {@code positions} so that each one comes up once in
-     * {@link #RANDOM_EFFECT_ODDS} calls on average.
-     */
-    private static int randomPicks(Random rand, int positions) {
-        int picks = positions / RANDOM_EFFECT_ODDS;
-        if (rand.nextInt(RANDOM_EFFECT_ODDS) < positions % RANDOM_EFFECT_ODDS) {
-            picks++;
-        }
-        return picks;
     }
 
     public static List<TileEntity> getAdjacentTileEntities(World world, TileEntity tile) {
@@ -571,7 +556,7 @@ public final class WorldHelper {
 
     /**
      * Lights fires at random in the 17x11x17 blocks around the player, each air block with a chance of 1 in
-     * {@link #RANDOM_EFFECT_ODDS} per call.
+     * {@link RandomPicks#ODDS} per call.
      */
     public static void igniteNearby(World world, EntityPlayer player) {
         int minX = MathHelper.floor_double(player.posX) - 8;
@@ -580,7 +565,7 @@ public final class WorldHelper {
         Random rand = world.rand;
 
         // Same rate per position as rolling for each of them, without visiting them all
-        for (int n = randomPicks(rand, 17 * 11 * 17); n > 0; n--) {
+        for (int n = RandomPicks.count(rand, 17 * 11 * 17); n > 0; n--) {
             int x = minX + rand.nextInt(17);
             int y = minY + rand.nextInt(11);
             int z = minZ + rand.nextInt(17);

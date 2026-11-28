@@ -17,7 +17,7 @@
 * CHANGED: Watch of Flowing Time only gives bonus ticks to tile entities the game itself updates (`effects.timeWatchOnlyTickingTiles`), leaves chunks that are not loaded alone (`effects.timeWatchSkipUnloadedChunks`), and in a pedestal acts once per game tick even when a tick accelerator updates the pedestal (`effects.timeWatchOncePerTick`). All default to true; set to false for the old behaviour.
 * CHANGED: Watch of Flowing Time no longer speeds up the torches of Torcherino-GTNH.
 * IMPROVED: Random freezing and igniting of the rings, amulets and pedestals pick random positions instead of visiting every block in range; growing skips air.
-* CHANGED: Ring of Arcana fire row has a cooldown (`misc.arcanaFireRowCooldown`, default 20 ticks; 0 for the old behaviour) and only places fire where it can stay.
+* CHANGED: Ring of Arcana fire row has a cooldown (`misc.arcanaFireRowCooldown`, default 20 ticks; 0 for the old behaviour) only places fire where it can stay, and plays the power sound when it is placed.
 * FIXED: Ring of Arcana crashed on right-click when its stack had no NBT yet (fresh from creative or /give).
 * FIXED: Ring and amulet area effects were shifted by one block at negative coordinates.
 
