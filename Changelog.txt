@@ -1,3 +1,9 @@
+###Version 2.4.4
+* NOTICE: This build is in no way affiliated with the official version.
+* NOTICE: Due to the effect of Long, we have observed incompatibilities with add-ons that handle EMC.
+* NOTICE: use GTNH NEI (NotEnoughItems Unofficial).
+* NEW: With LiquidLogged installed, the Transmutation Table can hold water in its block space, like a waterlogged slab. Config `transmutationTableHoldsWater` (misc, default true); set to false for the old behaviour.
+
 ###Version 2.4.3
 * NOTICE: This build is in no way affiliated with the official version.
 * NOTICE: Due to the effect of Long, we have observed incompatibilities with add-ons that handle EMC.

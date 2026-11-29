@@ -11,16 +11,28 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
 
+import com.gtnewhorizons.liquidlogged.api.IFluidHolder;
+
+import cpw.mods.fml.common.Optional;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import moze_intel.projecte.PECore;
+import moze_intel.projecte.config.ProjectEConfig;
 import moze_intel.projecte.gameObjs.ObjHandler;
 import moze_intel.projecte.gameObjs.tiles.TileEmc;
 import moze_intel.projecte.utils.Constants;
 
-public class TransmutationStone extends Block {
+/**
+ * The Transmutation Table. With LiquidLogged installed it can hold water, like a bottom slab.
+ */
+@Optional.Interface(iface = "com.gtnewhorizons.liquidlogged.api.IFluidHolder", modid = "liquidlogged")
+public class TransmutationStone extends Block implements IFluidHolder {
 
     @SideOnly(Side.CLIENT)
     private IIcon[] icon;
@@ -68,6 +80,17 @@ public class TransmutationStone extends Block {
 
             tile.readFromNBT(stack.stackTagCompound);
         }
+    }
+
+    @Override
+    public boolean canHoldFluid(IBlockAccess world, int x, int y, int z, int meta, Fluid fluid) {
+        return ProjectEConfig.transmutationTableHoldsWater && fluid == FluidRegistry.WATER;
+    }
+
+    @Override
+    public boolean isFluidPassable(IBlockAccess world, int x, int y, int z, ForgeDirection side) {
+        // The table covers the whole bottom of its space
+        return side != ForgeDirection.DOWN;
     }
 
     @Override
