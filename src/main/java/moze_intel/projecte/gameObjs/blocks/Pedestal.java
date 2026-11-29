@@ -8,10 +8,16 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
 
+import com.gtnewhorizons.liquidlogged.api.IFluidHolder;
+
+import cpw.mods.fml.common.Optional;
 import cpw.mods.fml.common.network.NetworkRegistry;
 import moze_intel.projecte.PECore;
 import moze_intel.projecte.api.item.IPedestalItem;
+import moze_intel.projecte.config.ProjectEConfig;
 import moze_intel.projecte.gameObjs.ObjHandler;
 import moze_intel.projecte.gameObjs.tiles.DMPedestalTile;
 import moze_intel.projecte.gameObjs.tiles.TileEmc;
@@ -21,7 +27,11 @@ import moze_intel.projecte.utils.Constants;
 import moze_intel.projecte.utils.PELogger;
 import moze_intel.projecte.utils.WorldHelper;
 
-public class Pedestal extends Block {
+/**
+ * With LiquidLogged installed the pedestal can hold water.
+ */
+@Optional.Interface(iface = "com.gtnewhorizons.liquidlogged.api.IFluidHolder", modid = "liquidlogged")
+public class Pedestal extends Block implements IFluidHolder {
 
     public Pedestal() {
         super(Material.rock);
@@ -30,6 +40,11 @@ public class Pedestal extends Block {
         this.setBlockBounds(0.1875F, 0.0F, 0.1875F, 0.8125F, 0.75F, 0.8125F);
         this.setBlockTextureName(PECore.MODID.toLowerCase() + ":dm");
         setBlockName("pe_dmPedestal");
+    }
+
+    @Override
+    public boolean canHoldFluid(IBlockAccess world, int x, int y, int z, int meta, Fluid fluid) {
+        return ProjectEConfig.waterloggableBlocks && fluid == FluidRegistry.WATER;
     }
 
     public void breakBlock(World world, int x, int y, int z, Block block, int meta) {

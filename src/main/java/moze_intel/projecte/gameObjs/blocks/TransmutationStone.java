@@ -84,7 +84,7 @@ public class TransmutationStone extends Block implements IFluidHolder {
 
     @Override
     public boolean canHoldFluid(IBlockAccess world, int x, int y, int z, int meta, Fluid fluid) {
-        return ProjectEConfig.transmutationTableHoldsWater && fluid == FluidRegistry.WATER;
+        return ProjectEConfig.waterloggableBlocks && fluid == FluidRegistry.WATER;
     }
 
     @Override
