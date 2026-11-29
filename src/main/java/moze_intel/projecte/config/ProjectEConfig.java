@@ -39,6 +39,8 @@ public final class ProjectEConfig {
     public static boolean timeWatchSkipUnloadedChunks = true;
     public static boolean timeWatchOncePerTick = true;
     public static boolean matterFurnaceEmcBuffer = true;
+    public static boolean waterloggableBlocks = true;
+    public static boolean transmutationTableAnyFace = true;
     public static boolean interdictionMode;
     public static boolean pickaxeAoeVeinMining;
     public static boolean harvBandGrass;
@@ -277,6 +279,16 @@ public final class ProjectEConfig {
                 "effects",
                 true,
                 "Raise Dark/Red Matter Furnace internal EMC capacity from 64 to 1024 and accept EMC up to that capacity so tick acceleration does not starve the furnace. Set to false for the old behaviour (capacity 64, accepting only up to one smelting tick of 1.6 EMC).");
+            waterloggableBlocks = config.getBoolean(
+                "waterloggableBlocks",
+                "misc",
+                true,
+                "With LiquidLogged installed, the blocks that can be waterlogged in current ProjectE can hold water in their block space: Transmutation Table, Alchemical Chest, Energy Condenser (both tiers) and Dark Matter Pedestal. Set to false for the old behaviour of pushing the water away. Does nothing without LiquidLogged.");
+            transmutationTableAnyFace = config.getBoolean(
+                "transmutationTableAnyFace",
+                "misc",
+                true,
+                "The Transmutation Table lies against the face it is placed on: floor, wall or ceiling, as in current ProjectE. Set to false for the old behaviour of always lying on the floor. Tables already placed keep their position either way.");
             interdictionMode = config.getBoolean(
                 "interdictionMode",
                 "effects",
