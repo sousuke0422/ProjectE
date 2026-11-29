@@ -40,6 +40,7 @@ public final class ProjectEConfig {
     public static boolean timeWatchOncePerTick = true;
     public static boolean matterFurnaceEmcBuffer = true;
     public static boolean waterloggableBlocks = true;
+    public static boolean transmutationTableAnyFace = true;
     public static boolean interdictionMode;
     public static boolean pickaxeAoeVeinMining;
     public static boolean harvBandGrass;
@@ -283,6 +284,11 @@ public final class ProjectEConfig {
                 "misc",
                 true,
                 "With LiquidLogged installed, the blocks that can be waterlogged in current ProjectE can hold water in their block space: Transmutation Table, Alchemical Chest, Energy Condenser (both tiers) and Dark Matter Pedestal. Set to false for the old behaviour of pushing the water away. Does nothing without LiquidLogged.");
+            transmutationTableAnyFace = config.getBoolean(
+                "transmutationTableAnyFace",
+                "misc",
+                true,
+                "The Transmutation Table lies against the face it is placed on: floor, wall or ceiling, as in current ProjectE. Set to false for the old behaviour of always lying on the floor. Tables already placed keep their position either way.");
             interdictionMode = config.getBoolean(
                 "interdictionMode",
                 "effects",
