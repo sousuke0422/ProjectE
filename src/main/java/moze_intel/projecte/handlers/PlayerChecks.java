@@ -63,13 +63,14 @@ public final class PlayerChecks {
             gemChestCooldowns.adjustValue(player, -1);
         }
 
-        if (!shouldPlayerFly(player) && hadFlightItem.contains(player)) {
+        boolean shouldFly = shouldPlayerFly(player);
+        if (!shouldFly && hadFlightItem.contains(player)) {
             if (player.capabilities.allowFlying) {
                 PlayerHelper.updateClientServerFlight(player, false);
             }
 
             hadFlightItem.remove(player);
-        } else if (shouldPlayerFly(player) && !hadFlightItem.contains(player)) {
+        } else if (shouldFly && !hadFlightItem.contains(player)) {
             if (!player.capabilities.allowFlying) {
                 PlayerHelper.updateClientServerFlight(player, true);
             }
@@ -105,11 +106,13 @@ public final class PlayerChecks {
     }
 
     private static boolean shouldPlayerFly(EntityPlayerMP player) {
-        if (!hasSwrg(player)) {
+        boolean hasSwrgOverride = swrgOverrides.contains(player);
+        if (hasSwrgOverride && !hasSwrg(player)) {
             disableSwrgFlightOverride(player);
+            hasSwrgOverride = false;
         }
 
-        if (player.capabilities.isCreativeMode || swrgOverrides.contains(player)) {
+        if (player.capabilities.isCreativeMode || hasSwrgOverride) {
             return true;
         }
 
@@ -219,8 +222,8 @@ public final class PlayerChecks {
         IInventory baubles = PlayerHelper.getBaubles(player);
         if (baubles != null) {
             for (int i = 0; i < baubles.getSizeInventory(); i++) {
-                if (baubles.getStackInSlot(i) != null && baubles.getStackInSlot(i)
-                    .getItem() == ObjHandler.swrg) {
+                ItemStack stack = baubles.getStackInSlot(i);
+                if (stack != null && stack.getItem() == ObjHandler.swrg) {
                     return true;
                 }
             }
