@@ -8,6 +8,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockFlower;
 import net.minecraft.block.IGrowable;
 import net.minecraft.block.material.Material;
+import net.minecraft.command.IEntitySelector;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.Entity;
@@ -97,6 +98,8 @@ public final class WorldHelper {
     public static Set<Class<? extends Entity>> interdictionBlacklist = Sets.newHashSet();
 
     public static Set<Class<? extends Entity>> swrgBlacklist = Sets.newHashSet();
+
+    private static final IEntitySelector INTERDICTION_TARGET = entity -> canRepel(entity, false);
 
     public static boolean blacklistInterdiction(Class<? extends Entity> clazz) {
         if (!interdictionBlacklist.contains(clazz)) {
@@ -586,31 +589,31 @@ public final class WorldHelper {
      */
     public static void repelEntitiesInAABBFromPoint(World world, AxisAlignedBB effectBounds, double x, double y,
         double z, boolean isSWRG) {
-        List<Entity> list = world.getEntitiesWithinAABB(Entity.class, effectBounds);
+        List<Entity> list = isSWRG ? world.getEntitiesWithinAABB(Entity.class, effectBounds)
+            : world.selectEntitiesWithinAABB(Entity.class, effectBounds, INTERDICTION_TARGET);
 
         for (Entity ent : list) {
-            if ((isSWRG && !swrgBlacklist.contains(ent.getClass()))
-                || (!isSWRG && !interdictionBlacklist.contains(ent.getClass()))) {
-                if ((ent instanceof EntityLiving) || (ent instanceof IProjectile)) {
-                    if (!isSWRG && ProjectEConfig.interdictionMode
-                        && !(ent instanceof IMob || ent instanceof IProjectile)) {
-                        continue;
-                    } else {
-                        if (ent instanceof EntityArrow && ((EntityArrow) ent).onGround) {
-                            continue;
-                        }
-                        double dx = ent.posX - x;
-                        double dy = ent.posY - y;
-                        double dz = ent.posZ - z;
-                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.1D;
-
-                        ent.motionX += dx / 1.5D / distance;
-                        ent.motionY += dy / 1.5D / distance;
-                        ent.motionZ += dz / 1.5D / distance;
-                    }
-                }
+            if (isSWRG && !canRepel(ent, true)) {
+                continue;
             }
+
+            double dx = ent.posX - x;
+            double dy = ent.posY - y;
+            double dz = ent.posZ - z;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.1D;
+
+            ent.motionX += dx / 1.5D / distance;
+            ent.motionY += dy / 1.5D / distance;
+            ent.motionZ += dz / 1.5D / distance;
         }
+    }
+
+    private static boolean canRepel(Entity entity, boolean isSWRG) {
+        boolean projectile = entity instanceof IProjectile;
+        return (projectile || entity instanceof EntityLiving)
+            && !(isSWRG ? swrgBlacklist : interdictionBlacklist).contains(entity.getClass())
+            && (isSWRG || !ProjectEConfig.interdictionMode || projectile || entity instanceof IMob)
+            && !(entity instanceof EntityArrow && entity.onGround);
     }
 
     public static void spawnEntityItem(World world, ItemStack stack, double x, double y, double z) {
