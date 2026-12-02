@@ -210,9 +210,8 @@ public final class PlayerChecks {
     }
 
     private static boolean hasSwrg(EntityPlayerMP player) {
-        for (int i = 0; i <= 8; i++) {
-            if (player.inventory.mainInventory[i] != null
-                && player.inventory.mainInventory[i].getItem() == ObjHandler.swrg) {
+        for (ItemStack stack : player.inventory.mainInventory) {
+            if (stack != null && stack.getItem() == ObjHandler.swrg) {
                 return true;
             }
         }

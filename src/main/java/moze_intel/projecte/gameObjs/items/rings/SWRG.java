@@ -119,7 +119,7 @@ public class SWRG extends ItemPE implements IBauble, IPedestalItem, IFlightProvi
 
     @Override
     public void onUpdate(ItemStack stack, World world, Entity entity, int invSlot, boolean isHeldItem) {
-        if (invSlot > 8 || !(entity instanceof EntityPlayer)) {
+        if (!(entity instanceof EntityPlayer)) {
             return;
         }
         tick(stack, ((EntityPlayer) entity));
