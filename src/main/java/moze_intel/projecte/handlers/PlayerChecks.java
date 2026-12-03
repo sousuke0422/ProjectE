@@ -1,6 +1,7 @@
 package moze_intel.projecte.handlers;
 
 import java.util.Set;
+import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
@@ -18,7 +19,7 @@ import moze_intel.projecte.utils.PlayerHelper;
 
 public final class PlayerChecks {
 
-    private static final Set<EntityPlayerMP> swrgOverrides = Sets.newHashSet();
+    private static final Set<UUID> fueledSwrgPlayers = Sets.newHashSet();
     private static final Set<EntityPlayerMP> gemArmorReadyChecks = Sets.newHashSet();
     private static final Set<EntityPlayerMP> hadFlightItem = Sets.newHashSet();
     private static final TObjectIntHashMap<EntityPlayerMP> projectileCooldowns = new TObjectIntHashMap<EntityPlayerMP>();
@@ -63,13 +64,14 @@ public final class PlayerChecks {
             gemChestCooldowns.adjustValue(player, -1);
         }
 
-        if (!shouldPlayerFly(player) && hadFlightItem.contains(player)) {
+        boolean shouldFly = shouldPlayerFly(player);
+        if (!shouldFly && hadFlightItem.contains(player)) {
             if (player.capabilities.allowFlying) {
                 PlayerHelper.updateClientServerFlight(player, false);
             }
 
             hadFlightItem.remove(player);
-        } else if (shouldPlayerFly(player) && !hadFlightItem.contains(player)) {
+        } else if (shouldFly && !hadFlightItem.contains(player)) {
             if (!player.capabilities.allowFlying) {
                 PlayerHelper.updateClientServerFlight(player, true);
             }
@@ -105,11 +107,9 @@ public final class PlayerChecks {
     }
 
     private static boolean shouldPlayerFly(EntityPlayerMP player) {
-        if (!hasSwrg(player)) {
-            disableSwrgFlightOverride(player);
-        }
+        boolean hasFueledSwrg = consumeFueledSwrg(player.getUniqueID()) && hasSwrg(player);
 
-        if (player.capabilities.isCreativeMode || swrgOverrides.contains(player)) {
+        if (player.capabilities.isCreativeMode || hasFueledSwrg) {
             return true;
         }
 
@@ -210,9 +210,8 @@ public final class PlayerChecks {
     }
 
     private static boolean hasSwrg(EntityPlayerMP player) {
-        for (int i = 0; i <= 8; i++) {
-            if (player.inventory.mainInventory[i] != null
-                && player.inventory.mainInventory[i].getItem() == ObjHandler.swrg) {
+        for (ItemStack stack : player.inventory.mainInventory) {
+            if (stack != null && stack.getItem() == ObjHandler.swrg) {
                 return true;
             }
         }
@@ -220,8 +219,8 @@ public final class PlayerChecks {
         IInventory baubles = PlayerHelper.getBaubles(player);
         if (baubles != null) {
             for (int i = 0; i < baubles.getSizeInventory(); i++) {
-                if (baubles.getStackInSlot(i) != null && baubles.getStackInSlot(i)
-                    .getItem() == ObjHandler.swrg) {
+                ItemStack stack = baubles.getStackInSlot(i);
+                if (stack != null && stack.getItem() == ObjHandler.swrg) {
                     return true;
                 }
             }
@@ -229,23 +228,24 @@ public final class PlayerChecks {
         return false;
     }
 
-    public static void enableSwrgFlightOverride(EntityPlayerMP player) {
-        swrgOverrides.add(player);
+    public static void recordFueledSwrg(UUID playerId) {
+        fueledSwrgPlayers.add(playerId);
     }
 
-    public static void disableSwrgFlightOverride(EntityPlayerMP player) {
-        swrgOverrides.remove(player);
+    // Inventory and Baubles callbacks run before the player tick ends.
+    static boolean consumeFueledSwrg(UUID playerId) {
+        return fueledSwrgPlayers.remove(playerId);
     }
 
     public static void clearLists() {
-        swrgOverrides.clear();
+        fueledSwrgPlayers.clear();
         gemArmorReadyChecks.clear();
         hadFlightItem.clear();
         projectileCooldowns.clear();
     }
 
     public static void removePlayerFromLists(EntityPlayerMP player) {
-        swrgOverrides.remove(player);
+        fueledSwrgPlayers.remove(player.getUniqueID());
         gemArmorReadyChecks.remove(player);
         hadFlightItem.remove(player);
         projectileCooldowns.remove(player);
