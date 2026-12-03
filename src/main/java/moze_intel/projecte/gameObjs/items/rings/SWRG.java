@@ -75,16 +75,10 @@ public class SWRG extends ItemPE implements IBauble, IPedestalItem, IFlightProvi
                 changeMode(stack, 0);
             }
 
-            if (playerMP.capabilities.allowFlying) {
-                PlayerChecks.disableSwrgFlightOverride(playerMP);
-            }
-
             return;
         }
 
-        if (!playerMP.capabilities.allowFlying) {
-            PlayerChecks.enableSwrgFlightOverride(playerMP);
-        }
+        PlayerChecks.recordFueledSwrg(playerMP.getUniqueID());
 
         if (playerMP.capabilities.isFlying) {
             if (!isFlyingEnabled(stack)) {

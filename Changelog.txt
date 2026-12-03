@@ -1,3 +1,6 @@
+###Version 2.4.4
+* CHANGED: Swiftwolf's Rending Gale works throughout the main inventory and can consume fuel outside the hotbar.
+
 ###Version 2.4.3
 * NOTICE: This build is in no way affiliated with the official version.
 * NOTICE: Due to the effect of Long, we have observed incompatibilities with add-ons that handle EMC.
