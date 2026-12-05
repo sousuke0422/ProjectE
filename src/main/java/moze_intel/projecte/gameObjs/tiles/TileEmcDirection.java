@@ -70,13 +70,32 @@ public abstract class TileEmcDirection extends TileEmc {
 
     @Override
     public Packet getDescriptionPacket() {
+        // Only what the client needs for rendering. The full writeToNBT would send the whole inventory of the
+        // subclasses (alchemical chest, condensers) on every chunk sync.
         NBTTagCompound tag = new NBTTagCompound();
-        this.writeToNBT(tag);
+        tag.setByte("Direction", (byte) orientation.ordinal());
+        writeClientSyncData(tag);
         return new S35PacketUpdateTileEntity(xCoord, yCoord, zCoord, 0, tag);
     }
 
     @Override
     public void onDataPacket(NetworkManager net, S35PacketUpdateTileEntity packet) {
-        this.readFromNBT(packet.func_148857_g());
+        NBTTagCompound tag = packet.func_148857_g();
+
+        if (tag.hasKey("Direction")) {
+            this.orientation = ForgeDirection.getOrientation(tag.getByte("Direction"));
+        }
+
+        readClientSyncData(tag);
     }
+
+    /**
+     * Adds subclass data the client needs in addition to the orientation to the description packet.
+     */
+    protected void writeClientSyncData(NBTTagCompound tag) {}
+
+    /**
+     * Client side counterpart of {@link #writeClientSyncData(NBTTagCompound)}.
+     */
+    protected void readClientSyncData(NBTTagCompound tag) {}
 }

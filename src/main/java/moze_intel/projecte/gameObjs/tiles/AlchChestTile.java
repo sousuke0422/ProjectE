@@ -17,6 +17,9 @@ public class AlchChestTile extends TileEmcDirection implements IInventory {
     public int numPlayersUsing;
     private int ticksSinceSync;
     private long lastChestTick = Long.MIN_VALUE;
+    // Lets updateEntity skip the scan for IAlchChestItems while the chest holds none. Every method that changes the
+    // inventory has to invalidate it.
+    private final ChestItemScanGate chestItemGate = new ChestItemScanGate();
 
     public AlchChestTile() {
         super();
@@ -27,6 +30,7 @@ public class AlchChestTile extends TileEmcDirection implements IInventory {
         super.readFromNBT(nbt);
         NBTTagList list = nbt.getTagList("Items", 10);
         inventory = new ItemStack[104];
+        chestItemGate.invalidate();
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound subNBT = list.getCompoundTagAt(i);
             byte slot = subNBT.getByte("Slot");
@@ -69,6 +73,7 @@ public class AlchChestTile extends TileEmcDirection implements IInventory {
     public ItemStack decrStackSize(int slot, int qnt) {
         ItemStack stack = inventory[slot];
         if (stack != null) {
+            chestItemGate.invalidate();
             if (stack.stackSize <= qnt) {
                 inventory[slot] = null;
             } else {
@@ -84,6 +89,7 @@ public class AlchChestTile extends TileEmcDirection implements IInventory {
         if (inventory[slot] != null) {
             ItemStack stack = inventory[slot];
             inventory[slot] = null;
+            chestItemGate.invalidate();
             return stack;
         }
         return null;
@@ -92,6 +98,7 @@ public class AlchChestTile extends TileEmcDirection implements IInventory {
     @Override
     public void setInventorySlotContents(int slot, ItemStack stack) {
         inventory[slot] = stack;
+        chestItemGate.invalidate();
 
         if (stack != null && stack.stackSize > this.getInventoryStackLimit()) {
             stack.stackSize = this.getInventoryStackLimit();
@@ -116,6 +123,8 @@ public class AlchChestTile extends TileEmcDirection implements IInventory {
     }
 
     public ItemStack[] getBackingInventoryArray() {
+        // The caller may write to the array directly.
+        chestItemGate.invalidate();
         return inventory;
     }
 
@@ -150,15 +159,82 @@ public class AlchChestTile extends TileEmcDirection implements IInventory {
             }
         }
 
+        if (!chestItemGate.beginTick()) {
+            return;
+        }
+
+        boolean foundChestItem = false;
         for (ItemStack stack : inventory) {
             if (stack != null && stack.getItem() instanceof IAlchChestItem) {
+                foundChestItem = true;
                 ((IAlchChestItem) stack.getItem()).updateInAlchChest(worldObj, xCoord, yCoord, zCoord, stack);
             }
         }
+        chestItemGate.finishScan(foundChestItem);
+    }
+
+    @Override
+    public void markDirty() {
+        chestItemGate.invalidate();
+        super.markDirty();
+    }
+
+    /**
+     * The client only ticks {@link IAlchChestItem}s (e.g. the item attraction of an active black hole band), so those
+     * are the only stacks worth sending with the description packet.
+     */
+    @Override
+    protected void writeClientSyncData(NBTTagCompound tag) {
+        NBTTagList list = new NBTTagList();
+        for (int i = 0; i < inventory.length; i++) {
+            ItemStack stack = inventory[i];
+            if (stack == null || !(stack.getItem() instanceof IAlchChestItem)) {
+                continue;
+            }
+
+            NBTTagCompound subNBT = new NBTTagCompound();
+            subNBT.setByte("Slot", (byte) i);
+            stack.writeToNBT(subNBT);
+            list.appendTag(subNBT);
+        }
+
+        tag.setTag("ChestItems", list);
+    }
+
+    /**
+     * Merges the synced {@link IAlchChestItem}s into the client inventory. Other stacks are left alone: they are
+     * not part of the packet, and while the GUI is open they are kept up to date by the container.
+     */
+    @Override
+    protected void readClientSyncData(NBTTagCompound tag) {
+        if (!tag.hasKey("ChestItems")) {
+            return;
+        }
+
+        ItemStack[] synced = new ItemStack[inventory.length];
+        NBTTagList list = tag.getTagList("ChestItems", 10);
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound subNBT = list.getCompoundTagAt(i);
+            byte slot = subNBT.getByte("Slot");
+
+            if (slot >= 0 && slot < synced.length) {
+                synced[slot] = ItemStack.loadItemStackFromNBT(subNBT);
+            }
+        }
+
+        for (int i = 0; i < inventory.length; i++) {
+            if (synced[i] != null) {
+                inventory[i] = synced[i];
+            } else if (inventory[i] != null && inventory[i].getItem() instanceof IAlchChestItem) {
+                inventory[i] = null;
+            }
+        }
+
+        chestItemGate.invalidate();
     }
 
     private void updateChest() {
-        if (++ticksSinceSync % 20 * 4 == 0) {
+        if (!worldObj.isRemote && ChestLidSync.isSyncTick(++ticksSinceSync)) {
             worldObj.addBlockEvent(xCoord, yCoord, zCoord, ObjHandler.alchChest, 1, numPlayersUsing);
         }
 
