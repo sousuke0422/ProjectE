@@ -112,7 +112,12 @@ public class GemHelmet extends GemArmorBase implements IGoggles, IRevealer {
             }
 
             if (isNightVisionEnabled(stack)) {
-                player.addPotionEffect(new PotionEffect(Potion.nightVision.id, 220, 0));
+                // Every application is sent to the client, so only renew the effect once it has run down
+                PotionEffect active = player.getActivePotionEffect(Potion.nightVision);
+
+                if (NightVisionRefresh.needsRefresh(active == null ? 0 : active.getDuration())) {
+                    player.addPotionEffect(new PotionEffect(Potion.nightVision.id, NightVisionRefresh.DURATION, 0));
+                }
             } else {
                 player.removePotionEffect(Potion.nightVision.id);
             }
