@@ -58,7 +58,7 @@ public class Pedestal extends Block {
                     .getItem() instanceof IPedestalItem) {
                     tile.setActive(!tile.getActive());
                 }
-                PELogger.logDebug("Pedestal: " + (tile.getActive() ? "ON" : "OFF"));
+                PELogger.logDebug("Pedestal: %s", tile.getActive() ? "ON" : "OFF");
             }
             PacketHandler.sendToAllAround(
                 new SyncPedestalPKT(tile),

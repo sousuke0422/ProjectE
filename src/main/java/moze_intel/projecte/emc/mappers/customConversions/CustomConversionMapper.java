@@ -107,10 +107,9 @@ public class CustomConversionMapper implements IEMCMapper<NormalizedSimpleStack,
         // TODO implement buffered IMappingCollector to recover from failures
         for (Map.Entry<String, ConversionGroup> entry : file.groups.entrySet()) {
             PELogger.logDebug(
-                String.format(
-                    "Adding conversions from group '%s' with comment '%s'",
-                    entry.getKey(),
-                    entry.getValue().comment));
+                "Adding conversions from group '%s' with comment '%s'",
+                entry.getKey(),
+                entry.getValue().comment);
             try {
                 for (CustomConversion conversion : entry.getValue().conversions) {
                     NormalizedSimpleStack output = getNSSfromJsonString(conversion.output, fakes);

@@ -36,7 +36,7 @@ public class Coordinates {
 
     @Override
     public int hashCode() {
-        return toString().hashCode();
+        return 31 * (31 * x + y) + z;
     }
 
     @Override

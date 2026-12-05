@@ -2,6 +2,7 @@ package moze_intel.projecte.gameObjs.entity;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -40,8 +41,12 @@ public class EntityLavaProjectile extends PEProjectile {
                 return;
             }
 
-            if (getThrower() instanceof EntityPlayerMP) {
-                EntityPlayerMP player = ((EntityPlayerMP) getThrower());
+            EntityLivingBase thrower = getThrower();
+
+            if (thrower instanceof EntityPlayerMP) {
+                EntityPlayerMP player = ((EntityPlayerMP) thrower);
+                // The whole volume is scanned every tick, even when the projectile stays in the same block: liquid can
+                // flow into the volume between two ticks.
                 for (int x = (int) (this.posX - 3); x <= this.posX + 3; x++)
                     for (int y = (int) (this.posY - 3); y <= this.posY + 3; y++)
                         for (int z = (int) (this.posZ - 3); z <= this.posZ + 3; z++) {

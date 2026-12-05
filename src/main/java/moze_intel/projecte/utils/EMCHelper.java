@@ -154,8 +154,55 @@ public final class EMCHelper {
         }
 
         iStack.qnty = 1;
+        return getEmcValue(stack, iStack, EMCMapper.emc.get(iStack));
+    }
+
+    /**
+     * Returns what {@link #getEmcValue(ItemStack)} returns when {@link #doesItemHaveEmc(ItemStack)} is true, and null
+     * when it is false. Builds the lookup key once instead of once per call.
+     */
+    public static Long getEmcValueIfPresent(ItemStack stack) {
+        if (stack == null) {
+            return null;
+        }
+
+        SimpleStack iStack = new SimpleStack(stack);
+
+        if (!iStack.isValid()) {
+            return null;
+        }
+
+        iStack.qnty = 1;
+        int damage = iStack.damage;
+
+        if (damage != 0 && !stack.getHasSubtypes() && stack.getMaxDamage() != 0) {
+            // doesItemHaveEmc looks at id:0 for damageable items while getEmcValue tries id:damage first, so both
+            // lookups are needed here.
+            iStack.damage = 0;
+
+            if (!EMCMapper.emc.containsKey(iStack)) {
+                return null;
+            }
+
+            iStack.damage = damage;
+            return getEmcValue(stack, iStack, EMCMapper.emc.get(iStack));
+        }
+
+        // Both methods use the same key here. A second lookup is only needed to tell a missing key from a null value.
         Long baseEmc = EMCMapper.emc.get(iStack);
 
+        if (baseEmc == null && !EMCMapper.emc.containsKey(iStack)) {
+            return null;
+        }
+
+        return getEmcValue(stack, iStack, baseEmc);
+    }
+
+    /**
+     * @param iStack  the lookup key of stack, with a quantity of 1
+     * @param baseEmc the value mapped to iStack, or null
+     */
+    private static long getEmcValue(ItemStack stack, SimpleStack iStack, Long baseEmc) {
         if (baseEmc == null && !stack.getHasSubtypes() && stack.getMaxDamage() != 0) {
             // We don't have an emc value for id:metadata, so lets check if we have a value for id:0 and apply a damage
             // multiplier based on that emc value.
@@ -247,7 +294,14 @@ public final class EMCHelper {
     }
 
     public static long getEmcSellValue(ItemStack stack) {
-        double originalValue = EMCHelper.getEmcValue(stack);
+        return getEmcSellValue(EMCHelper.getEmcValue(stack));
+    }
+
+    /**
+     * @param emcValue the result of {@link #getEmcValue(ItemStack)}
+     */
+    public static long getEmcSellValue(long emcValue) {
+        double originalValue = emcValue;
 
         if (originalValue == 0) {
             return 0;
@@ -268,6 +322,19 @@ public final class EMCHelper {
         }
 
         long emc = EMCHelper.getEmcSellValue(stack);
+
+        return " (" + Constants.EMC_FORMATTER.format((emc * stackSize)) + ")";
+    }
+
+    /**
+     * @param emcValue the result of {@link #getEmcValue(ItemStack)} for the stack
+     */
+    public static String getEmcSellString(long emcValue, int stackSize) {
+        if (EMCMapper.covalenceLoss == 1.0) {
+            return " ";
+        }
+
+        long emc = EMCHelper.getEmcSellValue(emcValue);
 
         return " (" + Constants.EMC_FORMATTER.format((emc * stackSize)) + ")";
     }
