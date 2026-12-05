@@ -60,7 +60,8 @@ public class MetaBlock {
 
     @Override
     public int hashCode() {
-        return toString().hashCode();
+        // equals needs the same Block instance, so its identity is enough and no string is built per lookup
+        return System.identityHashCode(block);
     }
 
     @Override

@@ -97,26 +97,29 @@ public final class WorldTransmutations {
      * transmuting it would hand out endless obsidian.
      */
     public static MetaBlock fluidMapKeyOrNull(MetaBlock fromWorld) {
+        Block key = fluidKeyBlockOrNull(fromWorld);
+        return key == null ? null : new MetaBlock(key);
+    }
+
+    /** The block of {@link #fluidMapKeyOrNull}, without the allocation. */
+    private static Block fluidKeyBlockOrNull(MetaBlock fromWorld) {
         if (fromWorld.getMeta() != 0) {
             return null;
         }
         Block b = fromWorld.getBlock();
         if (b == Blocks.flowing_lava || b == Blocks.lava) {
-            return new MetaBlock(Blocks.lava);
+            return Blocks.lava;
         }
         if (b == Blocks.flowing_water || b == Blocks.water) {
-            return new MetaBlock(Blocks.water);
+            return Blocks.water;
         }
         return null;
     }
 
     public static boolean sameTransmutableFluid(MetaBlock a, MetaBlock b) {
-        MetaBlock ka = fluidMapKeyOrNull(a);
-        MetaBlock kb = fluidMapKeyOrNull(b);
-        if (ka == null || kb == null) {
-            return false;
-        }
-        return ka.equals(kb);
+        // Both keys have meta 0, so comparing the blocks is what MetaBlock#equals on the keys did
+        Block ka = fluidKeyBlockOrNull(a);
+        return ka != null && ka == fluidKeyBlockOrNull(b);
     }
 
     /**
