@@ -110,8 +110,9 @@ public class NEIAlchBagHandler extends ShapedRecipeHandler {
         List<IRecipe> allrecipes = CraftingManager.getInstance()
             .getRecipeList();
         for (IRecipe irecipe : allrecipes) {
-            if (NEIServerUtils.areStacksSameTypeCrafting(irecipe.getRecipeOutput(), result)) {
-                if (irecipe instanceof RecipeAlchemyBag) {
+            // Nearly every recipe fails the type check, so it goes before the stack comparison
+            if (irecipe instanceof RecipeAlchemyBag) {
+                if (NEIServerUtils.areStacksSameTypeCrafting(irecipe.getRecipeOutput(), result)) {
                     List<ItemStack> ingList = new ArrayList<>();
 
                     if (irecipe.getRecipeOutput()

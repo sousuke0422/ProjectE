@@ -1,8 +1,10 @@
 package moze_intel.projecte.gameObjs.gui;
 
 import java.awt.*;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
@@ -47,11 +49,15 @@ public class GUIManual extends GuiScreen {
     private static final ResourceLocation BOOK_TEXTURE = new ResourceLocation("projecte:textures/gui/bookTexture.png");
     private static final ManualFontRenderer peFontRenderer = new ManualFontRenderer();
     public static final int ENTRIES_PER_PAGE = TEXT_HEIGHT / CHARACTER_HEIGHT - 2; // Number of entries per index page
-    public static final Multimap<IndexPage, IndexLinkButton> indexLinks = ArrayListMultimap.create(); // IndexPage ->
-                                                                                                      // IndexLinkButtons
     private static ResourceLocation bookGui = new ResourceLocation("textures/gui/book.png");
+    /** IndexPage -> IndexLinkButtons. Rebuilt with the buttons in {@link #initGui()}. */
+    private final Multimap<IndexPage, IndexLinkButton> indexLinks = ArrayListMultimap.create();
+    /** Wrapped body lines of the pages shown so far, so the text is not wrapped again every frame. */
+    private final Map<AbstractPage, List<String>> bodyCache = new IdentityHashMap<>();
     public List<String> bodyTexts = Lists.newArrayList();
     private int currentSpread;
+    /** The spread the button visibility was last worked out for, -1 if it has to be redone. */
+    private int buttonsSpread = -1;
     private int k;
 
     public static void drawItemStackToGui(Minecraft mc, ItemStack item, int x, int y, boolean fixLighting) {
@@ -80,6 +86,11 @@ public class GUIManual extends GuiScreen {
         GL11.glScalef(GUI_SCALE_FACTOR, 1, GUI_SCALE_FACTOR);
         k = (Math.round(this.width / GUI_SCALE_FACTOR) - WINDOW_WIDTH) / 2;
         GL11.glScalef(1 / GUI_SCALE_FACTOR, 1, 1 / GUI_SCALE_FACTOR);
+
+        // The button list was emptied before this call, anything kept from the old buttons would only pile up
+        indexLinks.clear();
+        bodyCache.clear();
+        buttonsSpread = -1;
 
         this.buttonList.add(
             new PageTurnButton(
@@ -130,7 +141,9 @@ public class GUIManual extends GuiScreen {
         if (currentPage != null) drawPage(currentPage, k + 40, k + 20);
         if (nextPage != null) drawPage(nextPage, k + 160, k + 140);
 
-        this.updateButtons();
+        if (buttonsSpread != currentSpread) {
+            this.updateButtons();
+        }
 
         for (GuiButton button : ((List<GuiButton>) this.buttonList)) {
             button.drawButton(this.mc, mouseX, mouseY);
@@ -166,6 +179,7 @@ public class GUIManual extends GuiScreen {
     }
 
     private void updateButtons() {
+        buttonsSpread = currentSpread;
         if (isViewingIndex()) {
             ((PageTurnButton) this.buttonList.get(0)).visible = true;
             ((PageTurnButton) this.buttonList.get(1)).visible = currentSpread != 0;
@@ -271,7 +285,11 @@ public class GUIManual extends GuiScreen {
         } else if (page instanceof ImagePage) {
             drawImage(((ImagePage) page).getImageLocation(), Math.round(contentX * GUI_SCALE_FACTOR * 2), 80);
         } else {
-            bodyTexts = splitBody(page.getBodyText());
+            bodyTexts = bodyCache.get(page);
+            if (bodyTexts == null) {
+                bodyTexts = splitBody(page.getBodyText());
+                bodyCache.put(page, bodyTexts);
+            }
 
             for (int i = 0; i < bodyTexts.size()
                 && i < Math.floor(GUIManual.TEXT_HEIGHT / GUIManual.TEXT_Y_OFFSET); i++) {

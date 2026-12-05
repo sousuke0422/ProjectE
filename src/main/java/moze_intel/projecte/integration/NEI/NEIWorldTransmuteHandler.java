@@ -32,35 +32,35 @@ public class NEIWorldTransmuteHandler extends TemplateRecipeHandler {
 
     public class CachedTransmutationRecipe extends CachedRecipe {
 
-        private MetaBlock input;
-        private MetaBlock output;
+        // Built once per recipe: NEI asks for these every frame. A block with a real meta gives a single item, so
+        // there is no permutation for NEI to switch on the shared stacks, and this handler never moves them.
+        private final PositionedStack ingredient;
+        private final PositionedStack result;
+        private final PositionedStack philosStone;
         public boolean sneaking;
 
         public CachedTransmutationRecipe(MetaBlock in, boolean sneak) {
-
-            input = in;
             sneaking = sneak;
-            output = WorldTransmutations.getWorldTransmutation(in, sneaking);
+            MetaBlock output = WorldTransmutations.getWorldTransmutation(in, sneaking);
 
+            ingredient = new PositionedStack(in.toItemStack(), 22, 23);
+            result = new PositionedStack(output.toItemStack(), 128, 23);
+            philosStone = new PositionedStack(new ItemStack(ObjHandler.philosStone), 60, 23);
         }
 
         @Override
         public PositionedStack getIngredient() {
-            ItemStack is = input.toItemStack();
-            return new PositionedStack(is, 22, 23);
-
+            return ingredient;
         }
 
         @Override
         public PositionedStack getResult() {
-            ItemStack result = output.toItemStack();
-            return new PositionedStack(result, 128, 23);
-
+            return result;
         }
 
         @Override
         public PositionedStack getOtherStack() {
-            return new PositionedStack(new ItemStack(ObjHandler.philosStone), 60, 23);
+            return philosStone;
         }
 
     }
