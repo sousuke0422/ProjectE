@@ -76,8 +76,8 @@ public class TransmutationOffline {
         if (playerData.exists()) {
             File player = new File(playerData, playerUUID.toString() + ".dat");
             if (player.exists() && player.isFile()) {
-                try {
-                    NBTTagCompound props = CompressedStreamTools.readCompressed(new FileInputStream(player))
+                try (FileInputStream playerStream = new FileInputStream(player)) {
+                    NBTTagCompound props = CompressedStreamTools.readCompressed(playerStream)
                         .getCompoundTag(TransmutationProps.PROP_NAME);
                     cachedEmc.put(playerUUID, props.getDouble("transmutationEmc"));
                     cachedFullKnowledge.put(playerUUID, props.getBoolean("tome"));

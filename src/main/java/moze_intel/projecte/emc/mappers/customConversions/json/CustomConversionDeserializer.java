@@ -15,6 +15,9 @@ import com.google.gson.reflect.TypeToken;
 
 public class CustomConversionDeserializer implements JsonDeserializer<CustomConversion> {
 
+    private static final Gson GSON = new Gson();
+    private static final Type INGREDIENT_MAP_TYPE = new TypeToken<Map<String, Integer>>() {}.getType();
+
     @Override
     public CustomConversion deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context)
         throws JsonParseException {
@@ -50,7 +53,7 @@ public class CustomConversionDeserializer implements JsonDeserializer<CustomConv
                     }
                     out.ingredients = outMap;
                 } else if (element.isJsonObject()) {
-                    out.ingredients = new Gson().fromJson(element, new TypeToken<Map<String, Integer>>() {}.getType());
+                    out.ingredients = GSON.fromJson(element, INGREDIENT_MAP_TYPE);
                 } else {
                     throw new JsonParseException("Could not parse ingredients!");
                 }

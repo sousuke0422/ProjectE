@@ -77,8 +77,8 @@ public class CustomConversionMapper implements IEMCMapper<NormalizedSimpleStack,
                             "",
                             true,
                             String.format("Read file: %s?", f.getName()))) {
-                            try {
-                                addMappingsFromFile(new FileReader(f), mapper);
+                            try (FileReader reader = new FileReader(f)) {
+                                addMappingsFromFile(reader, mapper);
                                 PELogger.logInfo("Collected Mappings from " + f.getName());
                             } catch (Exception e) {
                                 PELogger.logFatal("Exception when reading file: " + f);
@@ -228,12 +228,11 @@ public class CustomConversionMapper implements IEMCMapper<NormalizedSimpleStack,
         }
         try {
             if (f.createNewFile() && f.canWrite()) {
-                InputStream stream = CustomConversionMapper.class.getClassLoader()
+                try (InputStream stream = CustomConversionMapper.class.getClassLoader()
                     .getResourceAsStream("defaultCustomConversions/" + filename + ".json");
-                OutputStream outputStream = new FileOutputStream(f);
-                IOUtils.copy(stream, outputStream);
-                stream.close();
-                outputStream.close();
+                    OutputStream outputStream = new FileOutputStream(f)) {
+                    IOUtils.copy(stream, outputStream);
+                }
             }
         } catch (Exception e) {
             e.printStackTrace();
