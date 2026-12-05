@@ -43,6 +43,8 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
     public int currentItemBurnTime;
     public int furnaceCookTime;
     private final FurnaceBlockState blockState = new FurnaceBlockState();
+    private final LastLookupMemo fuelMemo = new LastLookupMemo();
+    private final LastLookupMemo smeltableMemo = new LastLookupMemo();
 
     public RMFurnaceTile() {
         super(ProjectEConfig.matterFurnaceEmcBuffer ? BUFFERED_MAX_EMC : LEGACY_MAX_EMC);
@@ -226,6 +228,13 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
             return;
         }
 
+        // The input storage is inputStorage[0]..inputStorage[1] inclusive everywhere else. The pull loops used to
+        // stop one slot short, so the last slot was never filled from above.
+        final int inputEnd = SlotMerge
+            .pullEndExclusive(inputStorage[1], ProjectEConfig.matterFurnacePullIntoLastInputSlot);
+        fuelMemo.clear();
+        smeltableMemo.clear();
+
         if (tile instanceof ISidedInventory) {
             // The bottom side of the tile pulling from (ForgeDirection.DOWN)
             final int side = 0;
@@ -242,12 +251,14 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                     }
 
                     if (inv.canExtractItem(i, stack, side)) {
-                        if (!canSlotTake(inventory[0], stack) && !canInputStorageTake(stack)) {
-                            // Neither the fuel slot nor the input storage would change; skip the fuel lookup.
+                        boolean inputStorageCanTake = canInputStorageTake(stack, inputEnd);
+
+                        if (!inputStorageCanTake && !canSlotTake(inventory[0], stack)) {
+                            // Neither the fuel slot nor the input storage would change; skip the lookups.
                             continue;
                         }
 
-                        if (TileEntityFurnace.isItemFuel(stack) || stack.getItem() instanceof IItemEmc) {
+                        if (isFuelForPull(stack)) {
                             if (inventory[0] == null) {
                                 inventory[0] = stack;
                                 inv.setInventorySlotContents(i, null);
@@ -268,7 +279,17 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                             continue;
                         }
 
-                        for (int j = inputStorage[0]; j < inputStorage[1]; j++) {
+                        if (!inputStorageCanTake) {
+                            // The loop below would not move anything.
+                            continue;
+                        }
+
+                        // Same rule as for a plain inventory below: only fuel and smeltable items are pulled.
+                        if (ProjectEConfig.matterFurnacePullOnlySmeltable && !isSmeltableForPull(stack)) {
+                            continue;
+                        }
+
+                        for (int j = inputStorage[0]; j < inputEnd; j++) {
                             ItemStack otherStack = inventory[j];
 
                             if (otherStack == null) {
@@ -303,13 +324,13 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
 
                 // The fuel and recipe lookups below are the expensive part. Both are skipped for a stack that
                 // could not go anywhere whatever they answer, which is the usual case once the furnace is stocked.
-                boolean inputStorageCanTake = canInputStorageTake(stack);
+                boolean inputStorageCanTake = canInputStorageTake(stack, inputEnd);
 
                 if (!inputStorageCanTake && !canSlotTake(inventory[0], stack)) {
                     continue;
                 }
 
-                if (TileEntityFurnace.isItemFuel(stack) || stack.getItem() instanceof IItemEmc) {
+                if (isFuelForPull(stack)) {
                     if (inventory[0] == null) {
                         inventory[0] = stack;
                         inv.setInventorySlotContents(i, null);
@@ -328,12 +349,11 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                     }
 
                     continue;
-                } else if (!inputStorageCanTake || FurnaceRecipes.smelting()
-                    .getSmeltingResult(stack) == null) {
-                        continue;
-                    }
+                } else if (!inputStorageCanTake || !isSmeltableForPull(stack)) {
+                    continue;
+                }
 
-                for (int j = inputStorage[0]; j < inputStorage[1]; j++) {
+                for (int j = inputStorage[0]; j < inputEnd; j++) {
                     ItemStack otherStack = inventory[j];
 
                     if (otherStack == null) {
@@ -370,9 +390,45 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
             && ItemHelper.areItemStacksEqual(incoming, slotStack);
     }
 
-    /** Covers exactly the slots the pull loops try, which leave out the last slot of the input storage. */
-    private boolean canInputStorageTake(ItemStack incoming) {
-        for (int j = inputStorage[0]; j < inputStorage[1]; j++) {
+    /**
+     * Fuel check for the pull loops. Stacks without a tag are remembered by item and damage for the rest of the pull,
+     * so a source full of one item costs one lookup instead of one per slot. Stacks with a tag are always looked up,
+     * as a fuel handler may read the tag.
+     */
+    private boolean isFuelForPull(ItemStack stack) {
+        if (stack.getItem() instanceof IItemEmc) {
+            return true;
+        }
+        if (stack.stackTagCompound != null) {
+            return TileEntityFurnace.isItemFuel(stack);
+        }
+        int damage = stack.getItemDamage();
+        if (!fuelMemo.holds(stack.getItem(), damage)) {
+            fuelMemo.store(stack.getItem(), damage, TileEntityFurnace.isItemFuel(stack));
+        }
+        return fuelMemo.value();
+    }
+
+    /** Recipe check for the pull loops, remembered the same way as {@link #isFuelForPull(ItemStack)}. */
+    private boolean isSmeltableForPull(ItemStack stack) {
+        if (stack.stackTagCompound != null) {
+            return FurnaceRecipes.smelting()
+                .getSmeltingResult(stack) != null;
+        }
+        int damage = stack.getItemDamage();
+        if (!smeltableMemo.holds(stack.getItem(), damage)) {
+            smeltableMemo.store(
+                stack.getItem(),
+                damage,
+                FurnaceRecipes.smelting()
+                    .getSmeltingResult(stack) != null);
+        }
+        return smeltableMemo.value();
+    }
+
+    /** Covers exactly the slots the pull loops try: inputStorage[0] up to, but not including, {@code inputEnd}. */
+    private boolean canInputStorageTake(ItemStack incoming, int inputEnd) {
+        for (int j = inputStorage[0]; j < inputEnd; j++) {
             if (canSlotTake(inventory[j], incoming)) {
                 return true;
             }

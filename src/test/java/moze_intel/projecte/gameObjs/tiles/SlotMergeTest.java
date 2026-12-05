@@ -34,6 +34,27 @@ class SlotMergeTest {
         assertTrue(SlotMerge.sameItemMergeChangesAnything(0, 0));
     }
 
+    private static int slotsVisited(int first, int last, boolean includeLastSlot) {
+        int visited = 0;
+        for (int j = first; j < SlotMerge.pullEndExclusive(last, includeLastSlot); j++) {
+            visited++;
+        }
+        return visited;
+    }
+
+    @Test
+    void pullCoversTheWholeInputStorage() {
+        // Red matter furnace: slots 2..13, dark matter furnace: slots 2..9.
+        assertEquals(12, slotsVisited(2, 13, true));
+        assertEquals(8, slotsVisited(2, 9, true));
+    }
+
+    @Test
+    void oldPullStopsOneSlotShort() {
+        assertEquals(11, slotsVisited(2, 13, false));
+        assertEquals(7, slotsVisited(2, 9, false));
+    }
+
     @Test
     void agreesWithTheMergeLoopForEverySize() {
         int maxSize = 8;
