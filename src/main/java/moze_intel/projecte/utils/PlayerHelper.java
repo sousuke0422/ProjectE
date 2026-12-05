@@ -44,8 +44,8 @@ public final class PlayerHelper {
         }
         World world = player.worldObj;
         BlockSnapshot before = BlockSnapshot.getBlockSnapshot(world, x, y, z);
-        world.setBlock(x, y, z, toPlace);
-        world.setBlockMetadataWithNotify(x, y, z, toPlaceMeta, 3);
+        // One call, like vanilla item placement: one block update and one sync, and onBlockAdded sees the metadata
+        world.setBlock(x, y, z, toPlace, toPlaceMeta, 3);
         BlockEvent.PlaceEvent evt = new BlockEvent.PlaceEvent(before, Blocks.air, player); // Todo verify can use air
                                                                                            // here
         MinecraftForge.EVENT_BUS.post(evt);

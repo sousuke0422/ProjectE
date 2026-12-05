@@ -4,6 +4,7 @@ import java.io.File;
 
 import net.minecraftforge.common.config.Configuration;
 
+import moze_intel.projecte.utils.Constants;
 import moze_intel.projecte.utils.PELogger;
 
 public final class ProjectEConfig {
@@ -41,6 +42,7 @@ public final class ProjectEConfig {
     public static boolean matterFurnaceEmcBuffer = true;
     public static boolean interdictionMode;
     public static boolean pickaxeAoeVeinMining;
+    public static boolean enforceVeinSizeLimit = true;
     public static boolean harvBandGrass;
     public static boolean useLootBalls;
     public static boolean pulsatingOverlay;
@@ -288,6 +290,12 @@ public final class ProjectEConfig {
                 "items",
                 false,
                 "Instead of vein mining the ore you right click with your Dark/Red Matter Pick/Star it vein mines all ores in an AOE around you like it did in ProjectE before version 1.4.4.");
+            enforceVeinSizeLimit = config.getBoolean(
+                "enforceVeinSizeLimit",
+                "items",
+                true,
+                "Vein mining stops after " + Constants.MAX_VEIN_SIZE
+                    + " blocks per vein, taking the blocks nearest to the start first. Set to false for the old behaviour, where every branch of a vein was counted on its own and large veins were mined far past that limit.");
             harvBandGrass = config.getBoolean(
                 "harvBandGrass",
                 "items",

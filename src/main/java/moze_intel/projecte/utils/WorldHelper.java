@@ -110,8 +110,8 @@ public final class WorldHelper {
     }
 
     public static boolean blacklistSwrg(Class<? extends Entity> clazz) {
-        if (!interdictionBlacklist.contains(clazz)) {
-            interdictionBlacklist.add(clazz);
+        if (!swrgBlacklist.contains(clazz)) {
+            swrgBlacklist.add(clazz);
             return true;
         }
         return false;
@@ -531,10 +531,45 @@ public final class WorldHelper {
     }
 
     /**
-     * Recursively mines out a vein of the given Block, starting from the provided coordinates
+     * Mines out a vein of the given Block: every such block in the 3x3x3 around the provided coordinates, and whatever
+     * is connected to those, up to {@link Constants#MAX_VEIN_SIZE} blocks nearest first. With
+     * {@link ProjectEConfig#enforceVeinSizeLimit} off, the old recursive search runs instead, which counts each branch
+     * of the vein on its own.
+     *
+     * @param numMined blocks already counted against the limit
      */
-    public static void harvestVein(World world, EntityPlayer player, ItemStack stack, Coordinates coords, Block target,
-        List<ItemStack> currentDrops, int numMined) {
+    public static void harvestVein(final World world, final EntityPlayer player, final ItemStack stack,
+        Coordinates coords, final Block target, final List<ItemStack> currentDrops, int numMined) {
+        if (!ProjectEConfig.enforceVeinSizeLimit) {
+            harvestVeinPerBranch(world, player, stack, coords, target, currentDrops, numMined);
+            return;
+        }
+
+        VeinSearch.mine(new VeinSearch.Miner() {
+
+            @Override
+            public VeinSearch.Outcome mine(int x, int y, int z) {
+                Block block = world.getBlock(x, y, z);
+
+                if (block != target && !(target == Blocks.lit_redstone_ore && block == Blocks.redstone_ore)) {
+                    return VeinSearch.Outcome.NOT_VEIN;
+                }
+                if (!PlayerHelper.hasBreakPermission(((EntityPlayerMP) player), x, y, z)) {
+                    return VeinSearch.Outcome.DENIED;
+                }
+                currentDrops.addAll(getBlockDrops(world, player, block, stack, x, y, z));
+                world.setBlockToAir(x, y, z);
+                return VeinSearch.Outcome.MINED;
+            }
+        }, coords.x, coords.y, coords.z, Constants.MAX_VEIN_SIZE - numMined);
+    }
+
+    /**
+     * The search from before {@link ProjectEConfig#enforceVeinSizeLimit}: depth first, and every branch counts only
+     * the blocks on its own way from the start, so a branching vein goes well past {@link Constants#MAX_VEIN_SIZE}.
+     */
+    private static void harvestVeinPerBranch(World world, EntityPlayer player, ItemStack stack, Coordinates coords,
+        Block target, List<ItemStack> currentDrops, int numMined) {
         if (numMined >= Constants.MAX_VEIN_SIZE) {
             return;
         }
@@ -551,7 +586,14 @@ public final class WorldHelper {
                     if (PlayerHelper.hasBreakPermission(((EntityPlayerMP) player), x, y, z)) {
                         currentDrops.addAll(getBlockDrops(world, player, block, stack, x, y, z));
                         world.setBlockToAir(x, y, z);
-                        harvestVein(world, player, stack, new Coordinates(x, y, z), target, currentDrops, numMined);
+                        harvestVeinPerBranch(
+                            world,
+                            player,
+                            stack,
+                            new Coordinates(x, y, z),
+                            target,
+                            currentDrops,
+                            numMined);
                     }
                 }
             }
