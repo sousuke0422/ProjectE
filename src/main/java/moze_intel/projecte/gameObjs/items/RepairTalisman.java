@@ -42,9 +42,6 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
     private static final boolean CHISEL_LOADED = Loader.isModLoaded("chisel");
     private static final boolean BAUBLES_LOADED = Loader.isModLoaded("Baubles");
 
-    /** Ticks a talisman in an alchemical chest or bag waits after looking for items to repair. */
-    private static final byte STORAGE_COOLDOWN = 19;
-
     public RepairTalisman() {
         this.setUnlocalizedName("repair_talisman");
         this.setMaxStackSize(1);
@@ -201,10 +198,12 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
         AlchChestTile tile = ((AlchChestTile) world.getTileEntity(x, y, z));
 
         byte coolDown = stack.stackTagCompound.getByte("Cooldown");
+        boolean hasCooldownTag = stack.stackTagCompound.hasKey("Cooldown");
+        RepairCooldown.Action action = RepairCooldown.decide(hasCooldownTag, coolDown, world.getTotalWorldTime());
 
-        if (coolDown > 0) {
+        if (action == RepairCooldown.Action.COUNT_DOWN) {
             stack.stackTagCompound.setByte("Cooldown", (byte) (coolDown - 1));
-        } else {
+        } else if (action == RepairCooldown.Action.SCAN) {
             boolean hasAction = false;
 
             for (int i = 0; i < tile.getSizeInventory(); i++) {
@@ -226,13 +225,12 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
                 }
             }
 
-            // Wait after every pass, also after one that found nothing, so an idle talisman does not scan the whole
-            // chest every tick. The repair rate is unchanged; newly damaged items are just noticed up to one
-            // cooldown later.
-            stack.stackTagCompound.setByte("Cooldown", STORAGE_COOLDOWN);
-
             if (hasAction) {
+                stack.stackTagCompound.setByte("Cooldown", RepairCooldown.COOLDOWN);
                 tile.markDirty();
+            } else if (hasCooldownTag) {
+                // Nothing left to repair: drop the tag, so the idle talisman writes no NBT (see RepairCooldown).
+                stack.stackTagCompound.removeTag("Cooldown");
             }
         }
     }
@@ -248,10 +246,13 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
         }
 
         byte coolDown = stack.stackTagCompound.getByte("Cooldown");
+        boolean hasCooldownTag = stack.stackTagCompound.hasKey("Cooldown");
+        RepairCooldown.Action action = RepairCooldown
+            .decide(hasCooldownTag, coolDown, player.worldObj.getTotalWorldTime());
 
-        if (coolDown > 0) {
+        if (action == RepairCooldown.Action.COUNT_DOWN) {
             stack.stackTagCompound.setByte("Cooldown", (byte) (coolDown - 1));
-        } else {
+        } else if (action == RepairCooldown.Action.SCAN) {
             boolean hasAction = false;
 
             for (int i = 0; i < inv.length; i++) {
@@ -272,11 +273,12 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
                 }
             }
 
-            // Wait after every pass, also after one that found nothing (see updateInAlchChest).
-            stack.stackTagCompound.setByte("Cooldown", STORAGE_COOLDOWN);
-
             if (hasAction) {
+                stack.stackTagCompound.setByte("Cooldown", RepairCooldown.COOLDOWN);
                 return true;
+            } else if (hasCooldownTag) {
+                // Nothing left to repair: drop the tag, so the idle talisman writes no NBT (see RepairCooldown).
+                stack.stackTagCompound.removeTag("Cooldown");
             }
         }
         return false;
