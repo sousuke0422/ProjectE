@@ -23,6 +23,8 @@ public class AlchBagProps implements IExtendedEntityProperties {
 
     private final EntityPlayer player;
     private final Map<Integer, ItemStack[]> bagData = Maps.newHashMap();
+    /** Bit per bag color that still has to be sent to the client. Server side only, not saved. */
+    private int pendingSync;
 
     public static void register(EntityPlayer player) {
         player.registerExtendedProperties(PROP_NAME, new AlchBagProps(player));
@@ -36,18 +38,52 @@ public class AlchBagProps implements IExtendedEntityProperties {
         this.player = player;
     }
 
+    /**
+     * @return A copy of the bag's slot array. Changes to the array itself are only kept after {@link #setInv}.
+     */
     protected ItemStack[] getInv(int color) {
-        if (bagData.get(color) == null) {
-            bagData.put(color, new ItemStack[104]);
+        ItemStack[] inv = getLiveInv(color);
+        return Arrays.copyOf(inv, inv.length);
+    }
+
+    /**
+     * @return The stored slot array itself, without copying. Writes go straight into the bag. Do not keep the
+     *         reference: {@link #setInv} and incoming sync packets replace the array.
+     */
+    protected ItemStack[] getLiveInv(int color) {
+        ItemStack[] inv = bagData.get(color);
+        if (inv == null) {
+            inv = new ItemStack[104];
+            bagData.put(color, inv);
             PELogger.logInfo(
                 "Created new inventory array for color " + color + " and player " + player.getCommandSenderName());
         }
-        ItemStack[] inv = bagData.get(color);
-        return Arrays.copyOf(inv, inv.length);
+        return inv;
     }
 
     protected void setInv(int color, ItemStack[] inv) {
         bagData.put(color, inv);
+    }
+
+    /**
+     * Notes that the bag has to be sent to the client. The bag item sends it on its next tick, so several changes in
+     * one tick cost a single packet.
+     */
+    protected void markSyncNeeded(int color) {
+        if (color >= 0 && color < Integer.SIZE) {
+            pendingSync |= 1 << color;
+        }
+    }
+
+    /**
+     * @return Whether a sync was pending for the bag. The pending state is cleared.
+     */
+    protected boolean pollSyncNeeded(int color) {
+        if (color < 0 || color >= Integer.SIZE || (pendingSync & (1 << color)) == 0) {
+            return false;
+        }
+        pendingSync &= ~(1 << color);
+        return true;
     }
 
     protected NBTTagCompound saveForPacket() {

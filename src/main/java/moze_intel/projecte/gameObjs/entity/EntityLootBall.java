@@ -215,7 +215,8 @@ public class EntityLootBall extends Entity {
 
                 if (playSound) {
                     AlchemicalBags.set(player, (byte) bag.getItemDamage(), inv);
-                    AlchemicalBags.syncPartial(player, bag.getItemDamage());
+                    // Every sync sends the whole bag, so let the bag send one on its next tick.
+                    AlchemicalBags.markSyncNeeded(player, bag.getItemDamage());
                 }
             } else {
                 for (ItemStack stack : items) {

@@ -159,7 +159,8 @@ public class PlayerEvents {
                 }
 
                 AlchemicalBags.set(player, (byte) bag.getItemDamage(), inv);
-                AlchemicalBags.syncPartial(player, bag.getItemDamage());
+                // Every sync sends the whole bag, so let the bag send one on its next tick instead of one per item.
+                AlchemicalBags.markSyncNeeded(player, bag.getItemDamage());
 
                 event.setCanceled(true);
             }

@@ -51,6 +51,7 @@ public final class ProjectEConfig {
     public static boolean disableAllRadiusMining;
     public static int gemChestCooldown;
     public static int arcanaFireRowCooldown = 20;
+    public static int fuelBatchEmc = 64;
 
     public static double covalenceLoss;
 
@@ -298,6 +299,13 @@ public final class ProjectEConfig {
                 "items",
                 false,
                 "If set to true, disables all radius-based mining functionaliy (right click of tools)");
+            fuelBatchEmc = config.getInt(
+                "fuelBatchEmc",
+                "items",
+                64,
+                0,
+                1_000_000,
+                "When an item that runs on fuel (Watch of Flowing Time, matter tools, lenses, ...) runs dry, it refills its internal EMC buffer up to this amount at once instead of pulling only what the current use costs, so it does not search the inventory on every use. The surplus stays stored in the item. If there is not enough fuel for the whole batch, only the missing amount is taken. Set to 0 for the old behaviour of always pulling only the missing amount.");
             PELogger.logInfo("Loaded configuration file.");
         } catch (Exception e) {
             PELogger.logFatal("Caught exception while loading config file!");

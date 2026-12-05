@@ -22,7 +22,6 @@ import moze_intel.projecte.gameObjs.container.AlchBagContainer;
 import moze_intel.projecte.playerData.AlchemicalBags;
 import moze_intel.projecte.utils.AchievementHandler;
 import moze_intel.projecte.utils.Constants;
-import moze_intel.projecte.utils.ItemHelper;
 
 public class AlchemicalBag extends ItemPE {
 
@@ -69,7 +68,6 @@ public class AlchemicalBag extends ItemPE {
         }
 
         EntityPlayer player = (EntityPlayer) entity;
-        ItemStack[] inv = AlchemicalBags.get(player, (byte) stack.getItemDamage());
 
         if (player.openContainer instanceof AlchBagContainer) {
             ItemStack[] openContainerInv = ((AlchBagContainer) player.openContainer).inventory.getInventory();
@@ -82,18 +80,25 @@ public class AlchemicalBag extends ItemPE {
             }
             // Do not AlchemicalBags.set/syncPartial here - vanilla handles it because it's the open container
         } else {
+            // The stored array itself, not a copy: this runs every tick for every bag carried, and whatever the
+            // items change is written straight into the bag, so there is nothing to write back.
+            ItemStack[] inv = AlchemicalBags.getLive(player, (byte) stack.getItemDamage());
             boolean hasChanged = false;
             for (int i = 0; i < inv.length; i++) // Do not use foreach - to avoid desync
             {
                 ItemStack current = inv[i];
                 if (current != null && current.getItem() instanceof IAlchBagItem) {
-                    hasChanged = ((IAlchBagItem) current.getItem()).updateInAlchBag(inv, player, current);
+                    hasChanged |= ((IAlchBagItem) current.getItem()).updateInAlchBag(inv, player, current);
                 }
             }
 
-            if (!player.worldObj.isRemote && hasChanged) {
-                AlchemicalBags.set(player, ((byte) stack.getItemDamage()), inv);
-                AlchemicalBags.syncPartial(player, stack.getItemDamage());
+            if (!player.worldObj.isRemote) {
+                // Also sends what item pickups put into the bag since the last tick.
+                hasChanged |= AlchemicalBags.pollSyncNeeded(player, stack.getItemDamage());
+
+                if (hasChanged) {
+                    AlchemicalBags.syncPartial(player, stack.getItemDamage());
+                }
             }
         }
     }
@@ -152,12 +157,27 @@ public class AlchemicalBag extends ItemPE {
             }
 
             if (stack.getItem() == ObjHandler.alchBag) {
-                ItemStack[] inv = AlchemicalBags.get(player, ((byte) stack.getItemDamage()));
-                if (ItemHelper.invContainsItem(inv, new ItemStack(ObjHandler.blackHole, 1, 1))
-                    || ItemHelper.invContainsItem(inv, new ItemStack(ObjHandler.voidRing, 1, 1))) return stack;
+                // Read only, so the stored array can be scanned without copying it.
+                if (containsSuctionItem(AlchemicalBags.getLive(player, ((byte) stack.getItemDamage())))) {
+                    return stack;
+                }
             }
         }
 
         return null;
+    }
+
+    /**
+     * @return Whether the bag holds an active Black Hole Band or Void Ring.
+     */
+    private static boolean containsSuctionItem(ItemStack[] inv) {
+        for (ItemStack stack : inv) {
+            if (stack != null && stack.getItemDamage() == 1
+                && (stack.getItem() == ObjHandler.blackHole || stack.getItem() == ObjHandler.voidRing)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
