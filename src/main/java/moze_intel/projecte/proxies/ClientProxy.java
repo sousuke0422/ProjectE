@@ -24,6 +24,7 @@ import moze_intel.projecte.gameObjs.entity.EntityNovaCataclysmPrimed;
 import moze_intel.projecte.gameObjs.entity.EntityNovaCatalystPrimed;
 import moze_intel.projecte.gameObjs.entity.EntitySWRGProjectile;
 import moze_intel.projecte.gameObjs.entity.EntityWaterProjectile;
+import moze_intel.projecte.gameObjs.gui.GUITransmutation;
 import moze_intel.projecte.gameObjs.tiles.AlchChestTile;
 import moze_intel.projecte.gameObjs.tiles.CondenserMK2Tile;
 import moze_intel.projecte.gameObjs.tiles.CondenserTile;
@@ -54,6 +55,8 @@ public class ClientProxy implements IProxy {
         Transmutation.clearKnowledge(
             FMLClientHandler.instance()
                 .getClientPlayerEntity());
+        // An open transmutation table must not keep showing the cleared knowledge
+        GUITransmutation.refreshOpenOutputs(null);
     }
 
     @Override

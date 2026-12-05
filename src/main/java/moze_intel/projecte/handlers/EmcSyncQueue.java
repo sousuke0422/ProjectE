@@ -1,6 +1,5 @@
 package moze_intel.projecte.handlers;
 
-import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -8,79 +7,57 @@ import java.util.Map;
 /**
  * The bookkeeping of {@link EmcSyncThrottler}, kept free of Minecraft classes.
  * <p>
- * A request is sent {@link #delayTicks} ticks after it was made, with the latest value requested until then, and is
- * forgotten once sent. So a player gets at most one value per {@link #delayTicks} ticks and nothing at all while no
- * one asks. A request for the value the same open table already received is ignored.
+ * Once a value was requested for a player, the latest requested value is sent every {@link #intervalTicks} ticks for as
+ * long as that player has the transmutation table open. The repeats correct a client whose value drifted. The player is
+ * forgotten when the table is found closed.
  */
 final class EmcSyncQueue {
 
-    /** Where the queue looks up players and sends values. */
+    /** Where the queue sends values. */
     interface Target {
 
         /**
-         * @return The transmutation table the player has open, or null if there is none (or the player is gone).
+         * Sends the value if the player has a transmutation table open.
+         *
+         * @return False if the player has no table open (or is gone), nothing was sent then.
          */
-        Object getOpenTable(String player);
-
-        void send(String player, double emc);
+        boolean sendToOpenTable(String player, double emc);
     }
 
-    private final int delayTicks;
-    private final Map<String, Pending> pending = new HashMap<>();
-    private final Map<String, Sent> lastSent = new HashMap<>();
+    private final int intervalTicks;
+    private final Map<String, PendingSync> pending = new HashMap<>();
 
-    EmcSyncQueue(int delayTicks) {
-        this.delayTicks = delayTicks;
+    EmcSyncQueue(int intervalTicks) {
+        this.intervalTicks = intervalTicks;
     }
 
     /**
-     * Asks for the value to be sent to the player.
-     *
-     * @param openTable The table the player has open, or null if unknown.
+     * Asks for the value to be sent to the player, from the next send on.
      */
-    void request(String player, Object openTable, double emc) {
-        Pending sync = pending.get(player);
+    void request(String player, double emc) {
+        PendingSync sync = pending.get(player);
         if (sync == null) {
-            Sent sent = lastSent.get(player);
-            if (sent != null && openTable != null && sent.table.get() == openTable && sent.emc == emc) {
-                // This table already shows the value and nothing else was requested since.
-                return;
-            }
-            sync = new Pending();
-            sync.ticksUntilSend = delayTicks;
+            sync = new PendingSync();
+            sync.ticksUntilSend = intervalTicks;
             pending.put(player, sync);
         }
         sync.emc = emc;
     }
 
     /**
-     * Like {@link #request}, but also sends a value the open table already received. For when the client may have
-     * replaced that value with another one.
-     */
-    void requestResync(String player, double emc) {
-        lastSent.remove(player);
-        request(player, null, emc);
-    }
-
-    /**
-     * To be called once per tick. Sends the requests that have waited long enough.
+     * To be called once per tick. Sends the values whose interval is over.
      */
     void tick(Target target) {
-        for (Iterator<Map.Entry<String, Pending>> it = pending.entrySet()
+        for (Iterator<Map.Entry<String, PendingSync>> it = pending.entrySet()
             .iterator(); it.hasNext();) {
-            Map.Entry<String, Pending> entry = it.next();
-            Pending sync = entry.getValue();
+            Map.Entry<String, PendingSync> entry = it.next();
+            PendingSync sync = entry.getValue();
             sync.ticksUntilSend--;
             if (sync.ticksUntilSend <= 0) {
-                it.remove();
-                String player = entry.getKey();
-                Object openTable = target.getOpenTable(player);
-                if (openTable != null) {
-                    target.send(player, sync.emc);
-                    lastSent.put(player, new Sent(openTable, sync.emc));
+                if (target.sendToOpenTable(entry.getKey(), sync.emc)) {
+                    sync.ticksUntilSend = intervalTicks; // The next send is one interval away
                 } else {
-                    // The table was closed in the meantime, closing it syncs everything.
-                    lastSent.remove(player);
+                    it.remove(); // The table was closed, or the player left
                 }
             }
         }
@@ -88,27 +65,15 @@ final class EmcSyncQueue {
 
     void remove(String player) {
         pending.remove(player);
-        lastSent.remove(player);
     }
 
     int pendingCount() {
         return pending.size();
     }
 
-    private static final class Pending {
+    private static final class PendingSync {
 
         double emc;
         int ticksUntilSend;
-    }
-
-    private static final class Sent {
-
-        final WeakReference<Object> table;
-        final double emc;
-
-        Sent(Object table, double emc) {
-            this.table = new WeakReference<>(table);
-            this.emc = emc;
-        }
     }
 }

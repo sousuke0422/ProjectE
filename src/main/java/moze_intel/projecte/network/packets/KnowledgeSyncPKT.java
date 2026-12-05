@@ -10,6 +10,8 @@ import cpw.mods.fml.common.network.simpleimpl.MessageContext;
 import io.netty.buffer.ByteBuf;
 import moze_intel.projecte.PECore;
 import moze_intel.projecte.gameObjs.container.TransmutationContainer;
+import moze_intel.projecte.gameObjs.container.inventory.TransmutationInventory;
+import moze_intel.projecte.gameObjs.gui.GUITransmutation;
 import moze_intel.projecte.utils.PELogger;
 
 public class KnowledgeSyncPKT implements IMessage {
@@ -41,6 +43,7 @@ public class KnowledgeSyncPKT implements IMessage {
             PELogger.logDebug("** RECEIVED TRANSMUTATION DATA CLIENTSIDE **");
 
             // アドオン等が外部からEMCを追加した場合、錬成盤を開いていれば表示を同期
+            TransmutationInventory updated = null;
             if (Minecraft.getMinecraft().thePlayer != null
                 && Minecraft.getMinecraft().thePlayer.openContainer instanceof TransmutationContainer) {
                 double emc = message.nbt.getDouble("transmutationEmc");
@@ -48,7 +51,10 @@ public class KnowledgeSyncPKT implements IMessage {
                     .getMinecraft().thePlayer.openContainer;
                 container.transmutationInventory.emc = emc;
                 container.transmutationInventory.updateOutputs(true);
+                updated = container.transmutationInventory;
             }
+            // The knowledge changed, so a GUI showing another inventory needs its outputs filled again as well
+            GUITransmutation.refreshOpenOutputs(updated);
 
             return null;
         }

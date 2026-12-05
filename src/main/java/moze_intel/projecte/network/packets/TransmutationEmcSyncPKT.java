@@ -50,8 +50,7 @@ public class TransmutationEmcSyncPKT implements IMessage {
                 TransmutationContainer container = (TransmutationContainer) Minecraft
                     .getMinecraft().thePlayer.openContainer;
                 if (container.transmutationInventory != updated) {
-                    container.transmutationInventory.emc = emc;
-                    container.transmutationInventory.updateOutputs(true);
+                    container.transmutationInventory.setEmcFromSync(emc);
                 }
             }
             return null;

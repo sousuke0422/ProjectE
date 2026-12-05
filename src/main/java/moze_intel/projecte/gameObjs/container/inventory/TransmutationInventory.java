@@ -34,6 +34,8 @@ public class TransmutationInventory implements IInventory {
     public String filter = "";
     public int searchpage = 0;
     public List<ItemStack> knowledge = Lists.newArrayList();
+    /** The EMC the output slots were last filled for, NaN if they never were. */
+    private double outputsEmc = Double.NaN;
 
     public TransmutationInventory(EntityPlayer player) {
         this.player = player;
@@ -110,10 +112,24 @@ public class TransmutationInventory implements IInventory {
         updateOutputs(false);
     }
 
+    /**
+     * Client side: takes over the EMC the server sent. The server repeats the value while the table is open, so the
+     * output slots are only filled again if they were not filled for exactly this EMC yet.
+     */
+    public void setEmcFromSync(double emc) {
+        if (this.emc == emc && outputsEmc == emc) {
+            return;
+        }
+
+        this.emc = emc;
+        updateOutputs(true);
+    }
+
     public void updateOutputs(boolean async) {
         if (!this.player.worldObj.isRemote) {
             return;
         }
+        outputsEmc = this.emc;
 
         for (int i : MATTER_INDEXES) {
             inventory[i] = null;

@@ -11,8 +11,8 @@ import moze_intel.projecte.network.PacketHandler;
 import moze_intel.projecte.network.packets.TransmutationEmcSyncPKT;
 
 /**
- * Throttles the EMC sync packets of the transmutation table: at most one packet per 500 ms per player (SP and MP),
- * and only when there is a value the client's open table does not have yet.
+ * Throttles the EMC sync packets of the transmutation table: one packet per 500 ms per player (SP and MP), for as long
+ * as the table stays open after its EMC was synced for the first time.
  */
 public final class EmcSyncThrottler {
 
@@ -22,42 +22,25 @@ public final class EmcSyncThrottler {
     private static final EmcSyncQueue.Target TARGET = new EmcSyncQueue.Target() {
 
         @Override
-        public Object getOpenTable(String name) {
+        public boolean sendToOpenTable(String name, double emc) {
             EntityPlayerMP player = findPlayer(name);
             if (player != null && player.openContainer instanceof TransmutationContainer) {
-                return player.openContainer;
-            }
-            return null;
-        }
-
-        @Override
-        public void send(String name, double emc) {
-            EntityPlayerMP player = findPlayer(name);
-            if (player != null) {
                 PacketHandler.sendTo(new TransmutationEmcSyncPKT(emc), player);
+                return true;
             }
+            return false;
         }
     };
 
     /**
-     * Requests an EMC sync. The latest requested value is sent 500 ms after the first request, unless the open table
-     * already received exactly that value.
+     * Requests an EMC sync. The latest requested value is sent every 500 ms (throttle) while the table is open.
      */
     public static void requestSync(EntityPlayerMP player, double emc) {
-        Object openTable = player.openContainer instanceof TransmutationContainer ? player.openContainer : null;
-        QUEUE.request(player.getCommandSenderName(), openTable, emc);
+        QUEUE.request(player.getCommandSenderName(), emc);
     }
 
     /**
-     * Like {@link #requestSync}, but also sends a value the open table already received. For when the client may
-     * have replaced that value with another one.
-     */
-    public static void requestResync(EntityPlayerMP player, double emc) {
-        QUEUE.requestResync(player.getCommandSenderName(), emc);
-    }
-
-    /**
-     * To be called every server tick. Sends the requested values that have waited for 500 ms.
+     * To be called every server tick. Sends the packets whose 500 ms are over.
      */
     public static void tick() {
         if (QUEUE.pendingCount() > 0) {
