@@ -48,6 +48,7 @@ import moze_intel.projecte.network.packets.ParticlePKT;
 import moze_intel.projecte.utils.Coordinates;
 import moze_intel.projecte.utils.ItemHelper;
 import moze_intel.projecte.utils.MathUtils;
+import moze_intel.projecte.utils.MetaMemo;
 import moze_intel.projecte.utils.PlayerHelper;
 import moze_intel.projecte.utils.WorldHelper;
 
@@ -117,6 +118,9 @@ public abstract class PEToolBase extends ItemMode {
         }
 
         List<ItemStack> drops = Lists.newArrayList();
+        // The OD name is looked up for the block alone (metadata 0), so one answer per block is enough
+        MetaMemo<Block, Boolean> matches = new MetaMemo<>();
+        MetaMemo.Source<Block, Boolean> odLookup = (b, meta) -> hasOdName(b, odName);
 
         for (int x = (int) player.posX - (5 * charge); x <= player.posX + (5 * charge); x++)
             for (int y = (int) player.posY - (10 * charge); y <= player.posY + (10 * charge); y++)
@@ -127,21 +131,7 @@ public abstract class PEToolBase extends ItemMode {
                         continue;
                     }
 
-                    ItemStack s = new ItemStack(block);
-                    int[] oreIds = OreDictionary.getOreIDs(s);
-
-                    String oreName;
-                    if (oreIds.length == 0) {
-                        if (block == Blocks.brown_mushroom_block || block == Blocks.red_mushroom_block) {
-                            oreName = "logWood";
-                        } else {
-                            continue;
-                        }
-                    } else {
-                        oreName = OreDictionary.getOreName(oreIds[0]);
-                    }
-
-                    if (odName.equals(oreName)) {
+                    if (matches.get(block, 0, odLookup)) {
                         ArrayList<ItemStack> blockDrops = WorldHelper
                             .getBlockDrops(world, player, block, stack, x, y, z);
 
@@ -160,6 +150,26 @@ public abstract class PEToolBase extends ItemMode {
 
         WorldHelper.createLootDrop(drops, world, player.posX, player.posY, player.posZ);
         PlayerHelper.swingItem(player);
+    }
+
+    /**
+     * Whether the first OD name of the block is the given one. Mushroom blocks without an OD name count as logs.
+     */
+    private static boolean hasOdName(Block block, String odName) {
+        int[] oreIds = OreDictionary.getOreIDs(new ItemStack(block));
+
+        String oreName;
+        if (oreIds.length == 0) {
+            if (block == Blocks.brown_mushroom_block || block == Blocks.red_mushroom_block) {
+                oreName = "logWood";
+            } else {
+                return false;
+            }
+        } else {
+            oreName = OreDictionary.getOreName(oreIds[0]);
+        }
+
+        return odName.equals(oreName);
     }
 
     /**
@@ -542,15 +552,16 @@ public abstract class PEToolBase extends ItemMode {
         AxisAlignedBB box = player.boundingBox.expand(offset, offset, offset);
         List<ItemStack> drops = Lists.newArrayList();
         World world = player.worldObj;
+        // Whether a block is an ore only depends on the block and its metadata
+        MetaMemo<Block, Boolean> ores = new MetaMemo<>();
 
         for (int x = (int) box.minX; x <= box.maxX; x++)
             for (int y = (int) box.minY; y <= box.maxY; y++) for (int z = (int) box.minZ; z <= box.maxZ; z++) {
                 Block block = world.getBlock(x, y, z);
+                int meta = world.getBlockMetadata(x, y, z);
 
-                if (ItemHelper.isOre(block, world.getBlockMetadata(x, y, z))
-                    && block.getBlockHardness(player.worldObj, x, y, z) != -1
-                    && (canHarvestBlock(block, stack)
-                        || ForgeHooks.canToolHarvestBlock(block, world.getBlockMetadata(x, y, z), stack))) {
+                if (ores.get(block, meta, ItemHelper::isOre) && block.getBlockHardness(player.worldObj, x, y, z) != -1
+                    && (canHarvestBlock(block, stack) || ForgeHooks.canToolHarvestBlock(block, meta, stack))) {
                     WorldHelper.harvestVein(world, player, stack, new Coordinates(x, y, z), block, drops, 0);
                 }
             }
