@@ -1,7 +1,5 @@
 package moze_intel.projecte.network.packets;
 
-import java.util.List;
-
 import com.google.common.collect.Maps;
 
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
@@ -12,81 +10,62 @@ import moze_intel.projecte.emc.EMCMapper;
 import moze_intel.projecte.emc.FuelMapper;
 import moze_intel.projecte.emc.SimpleStack;
 import moze_intel.projecte.gameObjs.gui.GUITransmutation;
+import moze_intel.projecte.network.codec.EmcSyncCodec;
 import moze_intel.projecte.playerData.Transmutation;
 import moze_intel.projecte.utils.PELogger;
 
+/**
+ * One chunk of the EMC map, see {@link EmcSyncCodec} for the format.
+ */
 public class SyncEmcPKT implements IMessage {
 
-    private int packetNum;
-    private Object[] data;
+    /** Sending side: the encoded chunk. It is shared between all packets of all players and never modified. */
+    private byte[] encoded;
+    /** Receiving side */
+    private EmcSyncCodec.Chunk chunk;
 
     public SyncEmcPKT() {}
 
-    public SyncEmcPKT(int packetNum, List<Long[]> arrayList) {
-        this.packetNum = packetNum;
-        data = arrayList.toArray();
+    /**
+     * @param encodedChunk A chunk from {@link EmcSyncCodec}, it is written as it is.
+     */
+    public SyncEmcPKT(byte[] encodedChunk) {
+        this.encoded = encodedChunk;
     }
 
     @Override
     public void fromBytes(ByteBuf buf) {
-        packetNum = buf.readInt();
-        int size = buf.readInt();
-        data = new Object[size];
-
-        for (int i = 0; i < size; i++) {
-            Long[] array = new Long[4];
-
-            for (int j = 0; j < 4; j++) {
-                array[j] = buf.readLong();
-            }
-
-            data[i] = array;
-        }
+        chunk = EmcSyncCodec.decode(buf);
     }
 
     @Override
     public void toBytes(ByteBuf buf) {
-        buf.writeInt(packetNum);
-        buf.writeInt(data.length);
-
-        for (Object obj : data) {
-            Long[] array = (Long[]) obj;
-
-            for (int i = 0; i < 4; i++) {
-                buf.writeLong(array[i]);
-            }
-        }
+        buf.writeBytes(encoded);
     }
 
     public static class Handler implements IMessageHandler<SyncEmcPKT, IMessage> {
 
         @Override
         public IMessage onMessage(final SyncEmcPKT pkt, MessageContext ctx) {
-            if (pkt.packetNum == 0) {
+            if (pkt.chunk.isFirst()) {
                 PELogger.logInfo("Receiving EMC data from server.");
 
                 EMCMapper.emc.clear();
                 EMCMapper.emc = Maps.newLinkedHashMap();
             }
 
-            for (Object obj : pkt.data) {
-                Long[] array = (Long[]) obj;
-                int id = Math.toIntExact(array[0]);
-                int size = Math.toIntExact(array[1]);
-                int damage = Math.toIntExact(array[2]);
-                long emc;
-
-                SimpleStack stack = new SimpleStack(id, size, damage);
+            pkt.chunk.forEach((id, quantity, damage, emc) -> {
+                SimpleStack stack = new SimpleStack(id, quantity, damage);
 
                 if (stack.isValid()) {
-                    EMCMapper.emc.put(stack, Long.valueOf(array[3]));
+                    EMCMapper.emc.put(stack, emc);
                 }
-            }
+            });
 
             // Every packet changes which items have EMC, also while the map is only partly received.
             EMCMapper.markChanged();
 
-            if (pkt.packetNum == -1) {
+            if (pkt.chunk.isLast()) {
                 PELogger.logInfo("Received all packets!");
 
                 Transmutation.cacheFullKnowledge();

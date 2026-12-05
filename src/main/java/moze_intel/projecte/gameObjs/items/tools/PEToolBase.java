@@ -38,13 +38,11 @@ import net.minecraftforge.oredict.OreDictionary;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 
-import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import moze_intel.projecte.config.ProjectEConfig;
 import moze_intel.projecte.gameObjs.items.ItemMode;
-import moze_intel.projecte.network.PacketHandler;
-import moze_intel.projecte.network.packets.ParticlePKT;
+import moze_intel.projecte.network.ParticleBatch;
 import moze_intel.projecte.utils.Coordinates;
 import moze_intel.projecte.utils.ItemHelper;
 import moze_intel.projecte.utils.MathUtils;
@@ -117,6 +115,7 @@ public abstract class PEToolBase extends ItemMode {
         }
 
         List<ItemStack> drops = Lists.newArrayList();
+        ParticleBatch particles = new ParticleBatch("largesmoke", world.provider.dimensionId);
 
         for (int x = (int) player.posX - (5 * charge); x <= player.posX + (5 * charge); x++)
             for (int y = (int) player.posY - (10 * charge); y <= player.posY + (10 * charge); y++)
@@ -150,14 +149,13 @@ public abstract class PEToolBase extends ItemMode {
                             drops.addAll(blockDrops);
                             world.setBlockToAir(x, y, z);
                             if (world.rand.nextInt(5) == 0) {
-                                PacketHandler.sendToAllAround(
-                                    new ParticlePKT("largesmoke", x, y, z),
-                                    new NetworkRegistry.TargetPoint(world.provider.dimensionId, x, y + 1, z, 32));
+                                particles.add(x, y, z, x, y + 1, z);
                             }
                         }
                     }
                 }
 
+        particles.send();
         WorldHelper.createLootDrop(drops, world, player.posX, player.posY, player.posZ);
         PlayerHelper.swingItem(player);
     }

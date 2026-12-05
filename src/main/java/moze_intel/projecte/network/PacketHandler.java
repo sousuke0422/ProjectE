@@ -1,14 +1,10 @@
 package moze_intel.projecte.network;
 
-import java.util.ArrayList;
 import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.Packet;
 import net.minecraftforge.common.util.FakePlayer;
-
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.network.NetworkRegistry.TargetPoint;
@@ -17,6 +13,8 @@ import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import cpw.mods.fml.relauncher.Side;
 import moze_intel.projecte.emc.EMCMapper;
 import moze_intel.projecte.emc.SimpleStack;
+import moze_intel.projecte.network.codec.EmcPacketCache;
+import moze_intel.projecte.network.codec.EmcSyncCodec;
 import moze_intel.projecte.network.packets.CheckUpdatePKT;
 import moze_intel.projecte.network.packets.CollectorSyncPKT;
 import moze_intel.projecte.network.packets.CondenserSyncPKT;
@@ -39,8 +37,22 @@ import moze_intel.projecte.utils.PELogger;
 
 public final class PacketHandler {
 
-    private static final int MAX_PKT_SIZE = 256;
     private static final SimpleNetworkWrapper HANDLER = NetworkRegistry.INSTANCE.newSimpleChannel("projecte");
+    /**
+     * The EMC map encoded for {@link SyncEmcPKT}. It checks on every use whether the map still is what it encoded,
+     * so no one who changes the map has to tell it.
+     */
+    private static final EmcPacketCache EMC_CACHE = new EmcPacketCache(EmcSyncCodec.DEFAULT_CHUNK_BYTES);
+    private static final EmcSyncCodec.EntrySource EMC_SOURCE = sink -> {
+        for (Map.Entry<SimpleStack, Long> entry : EMCMapper.emc.entrySet()) {
+            SimpleStack stack = entry.getKey();
+            Long value = entry.getValue();
+
+            if (stack != null && value != null) {
+                sink.accept(stack.id, stack.qnty, stack.damage, value);
+            }
+        }
+    };
 
     public static void register() {
         HANDLER.registerMessage(SyncEmcPKT.Handler.class, SyncEmcPKT.class, 0, Side.CLIENT);
@@ -67,85 +79,41 @@ public final class PacketHandler {
         return HANDLER.getPacketFrom(message);
     }
 
+    /**
+     * The encoded chunks of the current EMC map. All of them are built before the first one is sent: in SP the
+     * client shares the map with the server and replaces it as soon as the first chunk arrives.
+     */
+    private static byte[][] getEmcChunks() {
+        return EMC_CACHE.get(EMC_SOURCE);
+    }
+
     public static void sendFragmentedEmcPacket(EntityPlayerMP player) {
-        ArrayList<Long[]> list = Lists.newArrayList();
-        int counter = 0;
+        byte[][] chunks = getEmcChunks();
 
-        for (Map.Entry<SimpleStack, Long> entry : Maps.newLinkedHashMap(EMCMapper.emc)
-            .entrySet()) // Copy constructor
-                         // to prevent race
-                         // condition CME in
-                         // SP
-        {
-            SimpleStack stack = entry.getKey();
-
-            if (stack == null) {
-                continue;
-            }
-
-            long id = stack.id;
-            long qnty = stack.qnty;
-            long damage = stack.damage;
-
-            // ~~TODO: fix integer overflow~~ fix?
-            Long[] data = new Long[] { id, qnty, damage, entry.getValue() };
-            list.add(data);
-
-            if (list.size() >= MAX_PKT_SIZE) {
-                PacketHandler.sendTo(new SyncEmcPKT(counter, list), player);
-                list.clear();
-                counter++;
-            }
-        }
-
-        if (list.size() > 0) {
-            PacketHandler.sendTo(new SyncEmcPKT(-1, list), player);
-            list.clear();
-            counter++;
+        for (byte[] chunk : chunks) {
+            PacketHandler.sendTo(new SyncEmcPKT(chunk), player);
         }
 
         PELogger.logInfo("Sent EMC data packets to: " + player.getCommandSenderName());
-        PELogger.logDebug("Total packets: " + counter);
+        PELogger.logDebug("Total packets: " + chunks.length);
     }
 
     public static void sendFragmentedEmcPacketToAll() {
-        ArrayList<Long[]> list = Lists.newArrayList();
-        int counter = 0;
+        byte[][] chunks = getEmcChunks();
 
-        for (Map.Entry<SimpleStack, Long> entry : Maps.newLinkedHashMap(EMCMapper.emc)
-            .entrySet()) // Copy constructor
-                         // to prevent race
-                         // condition CME in
-                         // SP
-        {
-            SimpleStack stack = entry.getKey();
-
-            if (stack == null) {
-                continue;
-            }
-
-            long id = stack.id;
-            long qnty = stack.qnty;
-            long damage = stack.damage;
-
-            Long[] data = new Long[] { id, qnty, damage, entry.getValue() };
-            list.add(data);
-
-            if (list.size() >= MAX_PKT_SIZE) {
-                PacketHandler.sendToAll(new SyncEmcPKT(counter, list));
-                list.clear();
-                counter++;
-            }
-        }
-
-        if (list.size() > 0) {
-            PacketHandler.sendToAll(new SyncEmcPKT(-1, list));
-            list.clear();
-            counter++;
+        for (byte[] chunk : chunks) {
+            PacketHandler.sendToAll(new SyncEmcPKT(chunk));
         }
 
         PELogger.logInfo("Sent EMC data packets to all players.");
-        PELogger.logDebug("Total packets per player: " + counter);
+        PELogger.logDebug("Total packets per player: " + chunks.length);
+    }
+
+    /**
+     * Drops the encoded EMC chunks, they are built again when they are needed the next time.
+     */
+    public static void clearEmcPacketCache() {
+        EMC_CACHE.clear();
     }
 
     /**

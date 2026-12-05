@@ -7,9 +7,7 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.MovingObjectPosition.MovingObjectType;
 import net.minecraft.world.World;
 
-import cpw.mods.fml.common.network.NetworkRegistry.TargetPoint;
-import moze_intel.projecte.network.PacketHandler;
-import moze_intel.projecte.network.packets.ParticlePKT;
+import moze_intel.projecte.network.ParticleBatch;
 import moze_intel.projecte.utils.EMCHelper;
 import moze_intel.projecte.utils.WorldHelper;
 
@@ -60,18 +58,20 @@ public class EntityMobRandomizer extends PEProjectile {
             randomized.setLocationAndAngles(ent.posX, ent.posY, ent.posZ, ent.rotationYaw, ent.rotationPitch);
             this.worldObj.spawnEntityInWorld(randomized);
 
+            ParticleBatch particles = new ParticleBatch("portal", this.worldObj.provider.dimensionId);
             for (int i = 0; i < 4; i++) {
-                PacketHandler.sendToAllAround(
-                    new ParticlePKT(
-                        "portal",
-                        ent.posX + (this.rand.nextDouble() - 0.5D) * (double) ent.width,
-                        ent.posY + this.rand.nextDouble() * (double) ent.height - 0.25D,
-                        ent.posZ + (this.rand.nextDouble() - 0.5D) * (double) ent.width,
-                        (this.rand.nextDouble() - 0.5D) * 2.0D,
-                        -this.rand.nextDouble(),
-                        (this.rand.nextDouble() - 0.5D) * 2.0D),
-                    new TargetPoint(this.worldObj.provider.dimensionId, ent.posX, ent.posY, ent.posZ, 32));
+                particles.add(
+                    ent.posX + (this.rand.nextDouble() - 0.5D) * (double) ent.width,
+                    ent.posY + this.rand.nextDouble() * (double) ent.height - 0.25D,
+                    ent.posZ + (this.rand.nextDouble() - 0.5D) * (double) ent.width,
+                    (this.rand.nextDouble() - 0.5D) * 2.0D,
+                    -this.rand.nextDouble(),
+                    (this.rand.nextDouble() - 0.5D) * 2.0D,
+                    ent.posX,
+                    ent.posY,
+                    ent.posZ);
             }
+            particles.send();
         }
     }
 }

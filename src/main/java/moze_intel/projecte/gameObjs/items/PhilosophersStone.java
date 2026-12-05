@@ -13,15 +13,13 @@ import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import cpw.mods.fml.common.network.NetworkRegistry.TargetPoint;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import moze_intel.projecte.PECore;
 import moze_intel.projecte.api.item.IExtraFunction;
 import moze_intel.projecte.api.item.IProjectileShooter;
 import moze_intel.projecte.gameObjs.entity.EntityMobRandomizer;
-import moze_intel.projecte.network.PacketHandler;
-import moze_intel.projecte.network.packets.ParticlePKT;
+import moze_intel.projecte.network.ParticleBatch;
 import moze_intel.projecte.utils.AchievementHandler;
 import moze_intel.projecte.utils.ClientKeyHelper;
 import moze_intel.projecte.utils.Constants;
@@ -192,52 +190,54 @@ public class PhilosophersStone extends ItemMode implements IProjectileShooter, I
      */
     private void doWorldTransmutation(World world, MetaBlock pointed, MetaBlock result, Coordinates coords, int type,
         int side, int charge, EntityPlayer player) {
+        ParticleBatch particles = new ParticleBatch("largesmoke", world.provider.dimensionId);
+
         if (type == 0) {
             for (int i = coords.x - charge; i <= coords.x + charge; i++)
                 for (int j = coords.y - charge; j <= coords.y + charge; j++)
                     for (int k = coords.z - charge; k <= coords.z + charge; k++) {
-                        changeBlock(world, pointed, result, i, j, k, player);
+                        changeBlock(world, pointed, result, i, j, k, player, particles);
                     }
         } else if (type == 1) {
             if (side == 0) {
                 for (int i = coords.x - charge; i <= coords.x + charge; i++)
                     for (int j = coords.z - charge; j <= coords.z + charge; j++) {
-                        changeBlock(world, pointed, result, i, coords.y, j, player);
+                        changeBlock(world, pointed, result, i, coords.y, j, player, particles);
                     }
             } else if (side == 1) {
                 for (int i = coords.y - charge; i <= coords.y + charge; i++)
                     for (int j = coords.z - charge; j <= coords.z + charge; j++) {
-                        changeBlock(world, pointed, result, coords.x, i, j, player);
+                        changeBlock(world, pointed, result, coords.x, i, j, player, particles);
                     }
             } else {
                 for (int i = coords.x - charge; i <= coords.x + charge; i++)
                     for (int j = coords.y - charge; j <= coords.y + charge; j++) {
-                        changeBlock(world, pointed, result, i, j, coords.z, player);
+                        changeBlock(world, pointed, result, i, j, coords.z, player, particles);
                     }
             }
         } else {
             if (side == 0) {
                 for (int i = coords.z - charge; i <= coords.z + charge; i++) {
-                    changeBlock(world, pointed, result, coords.x, coords.y, i, player);
+                    changeBlock(world, pointed, result, coords.x, coords.y, i, player, particles);
                 }
             } else {
                 for (int i = coords.x - charge; i <= coords.x + charge; i++) {
-                    changeBlock(world, pointed, result, i, coords.y, coords.z, player);
+                    changeBlock(world, pointed, result, i, coords.y, coords.z, player, particles);
                 }
             }
         }
+
+        particles.send();
     }
 
-    private void changeBlock(World world, MetaBlock pointed, MetaBlock result, int x, int y, int z,
-        EntityPlayer player) {
+    private void changeBlock(World world, MetaBlock pointed, MetaBlock result, int x, int y, int z, EntityPlayer player,
+        ParticleBatch particles) {
         MetaBlock block = new MetaBlock(world, x, y, z);
 
         if (WorldTransmutations.matchesTarget(block, pointed)) {
             PlayerHelper.checkedReplaceBlock(((EntityPlayerMP) player), x, y, z, result.getBlock(), result.getMeta());
             if (world.rand.nextInt(8) == 0) {
-                PacketHandler.sendToAllAround(
-                    new ParticlePKT("largesmoke", x, y + 1, z),
-                    new TargetPoint(world.provider.dimensionId, x, y + 1, z, 32));
+                particles.add(x, y + 1, z, x, y + 1, z);
             }
         }
     }

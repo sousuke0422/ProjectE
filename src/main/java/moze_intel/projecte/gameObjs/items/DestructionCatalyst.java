@@ -16,11 +16,9 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.google.common.collect.Lists;
 
-import cpw.mods.fml.common.network.NetworkRegistry.TargetPoint;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import moze_intel.projecte.network.PacketHandler;
-import moze_intel.projecte.network.packets.ParticlePKT;
+import moze_intel.projecte.network.ParticleBatch;
 import moze_intel.projecte.utils.Coordinates;
 import moze_intel.projecte.utils.PlayerHelper;
 import moze_intel.projecte.utils.WorldHelper;
@@ -53,6 +51,7 @@ public class DestructionCatalyst extends ItemCharge {
             AxisAlignedBB box = WorldHelper.getDeepBox(coords, direction, --numRows);
 
             List<ItemStack> drops = Lists.newArrayList();
+            ParticleBatch particles = new ParticleBatch("largesmoke", world.provider.dimensionId);
 
             for (int x = (int) box.minX; x <= box.maxX; x++)
                 for (int y = (int) box.minY; y <= box.maxY; y++) for (int z = (int) box.minZ; z <= box.maxZ; z++) {
@@ -80,12 +79,12 @@ public class DestructionCatalyst extends ItemCharge {
                         world.setBlockToAir(x, y, z);
 
                         if (world.rand.nextInt(8) == 0) {
-                            PacketHandler.sendToAllAround(
-                                new ParticlePKT("largesmoke", x, y, z),
-                                new TargetPoint(world.provider.dimensionId, x, y + 1, z, 32));
+                            particles.add(x, y, z, x, y + 1, z);
                         }
                     }
                 }
+
+            particles.send();
 
             PlayerHelper.swingItem(player);
             if (hasAction) {
