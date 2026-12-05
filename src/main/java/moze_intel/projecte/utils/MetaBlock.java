@@ -33,7 +33,7 @@ public class MetaBlock {
     }
 
     public void setInWorld(World world, int x, int y, int z) {
-        world.setBlock(x, y, z, block, meta, 2);
+        world.setBlock(x, y, z, block, meta, 3);
     }
 
     public Block getBlock() {
