@@ -82,6 +82,9 @@ public class SyncEmcPKT implements IMessage {
                 }
             }
 
+            // Every packet changes which items have EMC, also while the map is only partly received.
+            EMCMapper.markChanged();
+
             if (pkt.packetNum == -1) {
                 PELogger.logInfo("Received all packets!");
 

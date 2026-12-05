@@ -7,6 +7,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.item.Item;
 import net.minecraftforge.common.MinecraftForge;
@@ -40,6 +41,26 @@ public final class EMCMapper {
     public static Map<NormalizedSimpleStack, Long> graphMapperValues;
 
     public static double covalenceLoss = ProjectEConfig.covalenceLoss;
+
+    /**
+     * Counts the changes to the set of items in {@link #emc}, so results derived from it (e.g. a player's pruned
+     * knowledge) can tell when they are out of date without rescanning on every access.
+     */
+    private static final AtomicInteger generation = new AtomicInteger();
+
+    /**
+     * @return A number that changes every time the EMC map is rebuilt, cleared or received from the server.
+     */
+    public static int getGeneration() {
+        return generation.get();
+    }
+
+    /**
+     * Has to be called after every change to which items are in {@link #emc}.
+     */
+    public static void markChanged() {
+        generation.incrementAndGet();
+    }
 
     public static void map() {
         List<IEMCMapper<NormalizedSimpleStack, Long>> emcMappers = Arrays.asList(
@@ -160,6 +181,7 @@ public final class EMCMapper {
             }
         }
 
+        markChanged();
         MinecraftForge.EVENT_BUS.post(new EMCRemapEvent());
         Transmutation.cacheFullKnowledge();
         FuelMapper.loadMap();
@@ -202,5 +224,6 @@ public final class EMCMapper {
 
     public static void clearMaps() {
         emc.clear();
+        markChanged();
     }
 }

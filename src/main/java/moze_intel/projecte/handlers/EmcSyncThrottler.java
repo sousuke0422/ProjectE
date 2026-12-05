@@ -1,9 +1,6 @@
 package moze_intel.projecte.handlers;
 
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -14,46 +11,57 @@ import moze_intel.projecte.network.PacketHandler;
 import moze_intel.projecte.network.packets.TransmutationEmcSyncPKT;
 
 /**
- * EMC同期パケットの送信をスロットルする。
- * SP/MP共に最大500ms間隔で送信する。
+ * Throttles the EMC sync packets of the transmutation table: at most one packet per 500 ms per player (SP and MP),
+ * and only when there is a value the client's open table does not have yet.
  */
 public final class EmcSyncThrottler {
 
     private static final int THROTTLE_TICKS = 10; // 500ms (20tps)
-    private static final Map<String, PendingSync> PENDING = new HashMap<>();
+    private static final EmcSyncQueue QUEUE = new EmcSyncQueue(THROTTLE_TICKS);
+
+    private static final EmcSyncQueue.Target TARGET = new EmcSyncQueue.Target() {
+
+        @Override
+        public Object getOpenTable(String name) {
+            EntityPlayerMP player = findPlayer(name);
+            if (player != null && player.openContainer instanceof TransmutationContainer) {
+                return player.openContainer;
+            }
+            return null;
+        }
+
+        @Override
+        public void send(String name, double emc) {
+            EntityPlayerMP player = findPlayer(name);
+            if (player != null) {
+                PacketHandler.sendTo(new TransmutationEmcSyncPKT(emc), player);
+            }
+        }
+    };
 
     /**
-     * EMC同期を要求する。500ms間隔で送信される（スロットル）。
+     * Requests an EMC sync. The latest requested value is sent 500 ms after the first request, unless the open table
+     * already received exactly that value.
      */
     public static void requestSync(EntityPlayerMP player, double emc) {
-        String key = player.getCommandSenderName();
-        PendingSync sync = PENDING.get(key);
-        if (sync == null) {
-            sync = new PendingSync();
-            sync.ticksUntilSend = THROTTLE_TICKS;
-            PENDING.put(key, sync);
-        }
-        sync.emc = emc;
+        Object openTable = player.openContainer instanceof TransmutationContainer ? player.openContainer : null;
+        QUEUE.request(player.getCommandSenderName(), openTable, emc);
     }
 
     /**
-     * サーバーTickごとに呼び出す。500ms間隔でパケットを送信する。
+     * Like {@link #requestSync}, but also sends a value the open table already received. For when the client may
+     * have replaced that value with another one.
+     */
+    public static void requestResync(EntityPlayerMP player, double emc) {
+        QUEUE.requestResync(player.getCommandSenderName(), emc);
+    }
+
+    /**
+     * To be called every server tick. Sends the requested values that have waited for 500 ms.
      */
     public static void tick() {
-        for (Iterator<Map.Entry<String, PendingSync>> it = PENDING.entrySet()
-            .iterator(); it.hasNext();) {
-            Map.Entry<String, PendingSync> entry = it.next();
-            PendingSync sync = entry.getValue();
-            sync.ticksUntilSend--;
-            if (sync.ticksUntilSend <= 0) {
-                EntityPlayerMP player = findPlayer(entry.getKey());
-                if (player != null && player.openContainer instanceof TransmutationContainer) {
-                    PacketHandler.sendTo(new TransmutationEmcSyncPKT(sync.emc), player);
-                    sync.ticksUntilSend = THROTTLE_TICKS; // 次回送信まで500ms
-                } else {
-                    it.remove(); // 錬成盤を閉じた等で削除
-                }
-            }
+        if (QUEUE.pendingCount() > 0) {
+            QUEUE.tick(TARGET);
         }
     }
 
@@ -69,15 +77,9 @@ public final class EmcSyncThrottler {
     }
 
     /**
-     * プレイヤー切断時に呼び出し、保留中の同期をクリアする。
+     * To be called when a player disconnects, forgets everything about that player.
      */
     public static void removePlayer(EntityPlayer player) {
-        PENDING.remove(player.getCommandSenderName());
-    }
-
-    private static class PendingSync {
-
-        double emc;
-        int ticksUntilSend;
+        QUEUE.remove(player.getCommandSenderName());
     }
 }

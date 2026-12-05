@@ -7,6 +7,7 @@ import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
 import cpw.mods.fml.common.network.simpleimpl.MessageContext;
 import io.netty.buffer.ByteBuf;
 import moze_intel.projecte.gameObjs.container.TransmutationContainer;
+import moze_intel.projecte.gameObjs.container.inventory.TransmutationInventory;
 import moze_intel.projecte.gameObjs.gui.GUITransmutation;
 
 public class TransmutationEmcSyncPKT implements IMessage {
@@ -37,18 +38,22 @@ public class TransmutationEmcSyncPKT implements IMessage {
                 return null;
             }
             double emc = pkt.emc;
-            // 表示中のGUIを更新（SPではopenContainerと別のことがある）
+            TransmutationInventory updated = null;
+            // Update the GUI on screen (in SP it can differ from openContainer)
             if (Minecraft.getMinecraft().currentScreen instanceof GUITransmutation) {
-                ((GUITransmutation) Minecraft.getMinecraft().currentScreen).setEmcFromSync(emc);
+                GUITransmutation gui = (GUITransmutation) Minecraft.getMinecraft().currentScreen;
+                gui.setEmcFromSync(emc);
+                updated = gui.getTransmutationInventory();
             }
-            // openContainer側も更新（スロット操作等で参照される場合）
+            // Update openContainer as well (slot clicks etc. read it), unless it is the inventory the GUI just updated
             if (Minecraft.getMinecraft().thePlayer.openContainer instanceof TransmutationContainer) {
                 TransmutationContainer container = (TransmutationContainer) Minecraft
                     .getMinecraft().thePlayer.openContainer;
-                container.transmutationInventory.emc = emc;
-                container.transmutationInventory.updateOutputs(true);
+                if (container.transmutationInventory != updated) {
+                    container.transmutationInventory.emc = emc;
+                    container.transmutationInventory.updateOutputs(true);
+                }
             }
-
             return null;
         }
     }

@@ -44,6 +44,11 @@ public class GUITransmutation extends GuiContainer {
         this.inv.updateOutputs(true);
     }
 
+    /** @return The inventory this GUI shows and {@link #setEmcFromSync} updates. */
+    public TransmutationInventory getTransmutationInventory() {
+        return inv;
+    }
+
     @Override
     public void initGui() {
         super.initGui();

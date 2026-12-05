@@ -62,6 +62,7 @@ public final class Transmutation {
         if (!hasKnowledgeForStack(stack, player)) {
             data.getKnowledge()
                 .add(stack);
+            data.markKnowledgeChanged();
             if (!player.worldObj.isRemote) {
                 MinecraftForge.EVENT_BUS.post(new PlayerKnowledgeChangeEvent(player));
             }
@@ -114,6 +115,9 @@ public final class Transmutation {
         TransmutationProps.getDataFor(player)
             .getKnowledge()
             .addAll(CACHED_TOME_KNOWLEDGE);
+        // The cache can hold items that lost their EMC in a later remap.
+        TransmutationProps.getDataFor(player)
+            .markKnowledgeChanged();
         if (!player.worldObj.isRemote) {
             MinecraftForge.EVENT_BUS.post(new PlayerKnowledgeChangeEvent(player));
         }
@@ -146,11 +150,17 @@ public final class Transmutation {
     }
 
     public static void sync(EntityPlayer player) {
-        PacketHandler.sendTo(
-            new KnowledgeSyncPKT(
-                TransmutationProps.getDataFor(player)
-                    .saveForPacket()),
-            (EntityPlayerMP) player);
+        TransmutationProps data = TransmutationProps.getDataFor(player);
+        PacketHandler.sendTo(new KnowledgeSyncPKT(data.saveForPacket()), (EntityPlayerMP) player);
         PELogger.logDebug("** SENT TRANSMUTATION DATA **");
+
+        // The client puts the EMC of this packet into its open table, but the stored EMC is only brought up to date
+        // when the table closes. Send the EMC of the open table again, so the client does not keep the old value.
+        if (player.openContainer instanceof TransmutationContainer) {
+            double tableEmc = ((TransmutationContainer) player.openContainer).transmutationInventory.emc;
+            if (tableEmc != data.getTransmutationEmc()) {
+                EmcSyncThrottler.requestResync((EntityPlayerMP) player, tableEmc);
+            }
+        }
     }
 }

@@ -40,6 +40,11 @@ public abstract class ItemSearchHelper {
         }
 
         public boolean doesItemMatchFilter_(ItemStack stack) {
+            if (searchString.length() == 0) {
+                // Everything matches an empty search, no need to build and lower-case the name.
+                return true;
+            }
+
             String displayName;
 
             try {
