@@ -72,7 +72,12 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
             pullFromInventories();
             pushSmeltStack();
 
-            if (furnaceBurnTime == 0 && canSmelt()) {
+            // Looked up once per tick: nothing below touches the smelting slot or the output slot until smeltItem(),
+            // and nothing asks again after that.
+            ItemStack smeltResult = findSmeltResult();
+            boolean canSmelt = smeltResult != null;
+
+            if (furnaceBurnTime == 0 && canSmelt) {
                 if (this.getStoredEmc() < EMC_CONSUMPTION && inventory[0] != null
                     && inventory[0].getItem() instanceof IItemEmc) {
                     IItemEmc itemEmc = (IItemEmc) inventory[0].getItem();
@@ -88,7 +93,7 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                 }
             }
 
-            if (furnaceBurnTime == 0 && canSmelt()) {
+            if (furnaceBurnTime == 0 && canSmelt) {
                 currentItemBurnTime = furnaceBurnTime = getItemBurnTime(inventory[0]);
 
                 if (furnaceBurnTime > 0) {
@@ -105,12 +110,12 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                 }
             }
 
-            if (furnaceBurnTime > 0 && canSmelt()) {
+            if (furnaceBurnTime > 0 && canSmelt) {
                 ++furnaceCookTime;
 
                 if (furnaceCookTime == ticksBeforeSmelt) {
                     furnaceCookTime = 0;
-                    smeltItem();
+                    smeltItem(smeltResult);
                     flag1 = true;
                 }
             }
@@ -147,6 +152,11 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
 
     private void pushSmeltStack() {
         ItemStack stack = inventory[1];
+
+        // A full smelting slot takes nothing: the loop would only compare stacks until it finds a matching one.
+        if (stack != null && stack.stackSize == stack.getMaxStackSize()) {
+            return;
+        }
 
         for (int i = inputStorage[0]; i <= inputStorage[1]; i++) {
             ItemStack slotStack = inventory[i];
@@ -232,6 +242,11 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                     }
 
                     if (inv.canExtractItem(i, stack, side)) {
+                        if (!canSlotTake(inventory[0], stack) && !canInputStorageTake(stack)) {
+                            // Neither the fuel slot nor the input storage would change; skip the fuel lookup.
+                            continue;
+                        }
+
                         if (TileEntityFurnace.isItemFuel(stack) || stack.getItem() instanceof IItemEmc) {
                             if (inventory[0] == null) {
                                 inventory[0] = stack;
@@ -286,6 +301,14 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                     continue;
                 }
 
+                // The fuel and recipe lookups below are the expensive part. Both are skipped for a stack that
+                // could not go anywhere whatever they answer, which is the usual case once the furnace is stocked.
+                boolean inputStorageCanTake = canInputStorageTake(stack);
+
+                if (!inputStorageCanTake && !canSlotTake(inventory[0], stack)) {
+                    continue;
+                }
+
                 if (TileEntityFurnace.isItemFuel(stack) || stack.getItem() instanceof IItemEmc) {
                     if (inventory[0] == null) {
                         inventory[0] = stack;
@@ -305,7 +328,7 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                     }
 
                     continue;
-                } else if (FurnaceRecipes.smelting()
+                } else if (!inputStorageCanTake || FurnaceRecipes.smelting()
                     .getSmeltingResult(stack) == null) {
                         continue;
                     }
@@ -332,6 +355,29 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
                 }
             }
         }
+    }
+
+    /**
+     * @return whether the merge that {@link #pullFromInventories()} performs on a slot would change that slot or the
+     *         incoming stack. False means the merge is a no-op.
+     */
+    private static boolean canSlotTake(ItemStack slotStack, ItemStack incoming) {
+        if (slotStack == null) {
+            return true;
+        }
+        return SlotMerge
+            .sameItemMergeChangesAnything(slotStack.getMaxStackSize() - slotStack.stackSize, incoming.stackSize)
+            && ItemHelper.areItemStacksEqual(incoming, slotStack);
+    }
+
+    /** Covers exactly the slots the pull loops try, which leave out the last slot of the input storage. */
+    private boolean canInputStorageTake(ItemStack incoming) {
+        for (int j = inputStorage[0]; j < inputStorage[1]; j++) {
+            if (canSlotTake(inventory[j], incoming)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isInputAndFuelFull() {
@@ -429,11 +475,10 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
         }
     }
 
-    private void smeltItem() {
+    /** @param recipeResult what {@link #findSmeltResult()} returned this tick; it is not modified */
+    private void smeltItem(ItemStack recipeResult) {
         ItemStack toSmelt = inventory[1];
-        ItemStack smeltResult = FurnaceRecipes.smelting()
-            .getSmeltingResult(toSmelt)
-            .copy();
+        ItemStack smeltResult = recipeResult.copy();
         ItemStack currentSmelted = getStackInSlot(outputSlot);
 
         if (ItemHelper.getOreDictionaryName(toSmelt)
@@ -451,29 +496,37 @@ public class RMFurnaceTile extends TileEmc implements IInventory, ISidedInventor
     }
 
     private boolean canSmelt() {
+        return findSmeltResult() != null;
+    }
+
+    /**
+     * @return the recipe result for the stack in the smelting slot if it can be smelted into the output slot right
+     *         now, otherwise null. This is the recipe's own stack: copy it before changing it.
+     */
+    private ItemStack findSmeltResult() {
         ItemStack toSmelt = inventory[1];
 
         if (toSmelt == null) {
-            return false;
+            return null;
         }
 
         ItemStack smeltResult = FurnaceRecipes.smelting()
             .getSmeltingResult(toSmelt);
         if (smeltResult == null) {
-            return false;
+            return null;
         }
 
         ItemStack currentSmelted = getStackInSlot(outputSlot);
 
         if (currentSmelted == null) {
-            return true;
+            return smeltResult;
         }
         if (!smeltResult.isItemEqual(currentSmelted)) {
-            return false;
+            return null;
         }
 
         int result = currentSmelted.stackSize + smeltResult.stackSize;
-        return result <= currentSmelted.getMaxStackSize();
+        return result <= currentSmelted.getMaxStackSize() ? smeltResult : null;
     }
 
     private int getItemBurnTime(ItemStack stack) {

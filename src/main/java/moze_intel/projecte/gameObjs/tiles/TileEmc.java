@@ -2,6 +2,7 @@ package moze_intel.projecte.gameObjs.tiles;
 
 import java.util.Arrays;
 
+import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -29,6 +30,25 @@ public abstract class TileEmc extends TileEmcBase {
 
     public void invalidateSpatialCaches() {
         this.neighborCacheTick = Long.MIN_VALUE;
+    }
+
+    /** Feeds one full scan of {@code inventory} to {@code tracker}; the caller ends the scan. */
+    protected static void scanInventory(InventorySettleTracker tracker, ItemStack[] inventory) {
+        tracker.beginScan();
+        for (int i = 0; i < inventory.length; i++) {
+            ItemStack stack = inventory[i];
+            if (stack == null) {
+                tracker.scanEmptySlot(i);
+            } else {
+                tracker.scanSlot(
+                    i,
+                    stack,
+                    stack.getItem(),
+                    stack.stackTagCompound,
+                    stack.stackSize,
+                    stack.getItemDamage());
+            }
+        }
     }
 
     protected TileEntity[] getCachedNeighbors() {

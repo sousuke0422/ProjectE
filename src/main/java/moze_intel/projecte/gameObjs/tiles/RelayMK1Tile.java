@@ -25,6 +25,7 @@ public class RelayMK1Tile extends TileEmc implements IInventory, ISidedInventory
     public int displayEmc;
     public double displayChargingEmc;
     public double displayRawEmc;
+    private InventorySettleTracker sortTracker;
 
     public RelayMK1Tile() {
         super(Constants.RELAY_MK1_MAX);
@@ -63,7 +64,7 @@ public class RelayMK1Tile extends TileEmc implements IInventory, ISidedInventory
         }
 
         sendEmc();
-        sortInventory();
+        sortInventoryIfNeeded();
 
         ItemStack stack = inventory[0];
 
@@ -79,6 +80,12 @@ public class RelayMK1Tile extends TileEmc implements IInventory, ISidedInventory
                 if (emcVal > 0 && this.getStoredEmc() + emcVal <= this.getMaximumEmc()) {
                     this.addEMC(emcVal);
                     itemEmc.extractEmc(stack, emcVal);
+
+                    // The charge lives in the tag, which is rewritten in place. That can only matter to the sort
+                    // if the item stacks, as the sort never compares a full stack with anything.
+                    if (sortTracker != null && stack.getMaxStackSize() > 1) {
+                        sortTracker.invalidate();
+                    }
                 }
             } else {
                 long emcVal = EMCHelper.getEmcValue(stack);
@@ -104,6 +111,36 @@ public class RelayMK1Tile extends TileEmc implements IInventory, ISidedInventory
             this.sendToAllAcceptors(this.getStoredEmc());
         } else {
             this.sendToAllAcceptors(chargeRate);
+        }
+    }
+
+    /**
+     * Sorts unless the last sort moved nothing and the inventory is still as that sort left it. The scan sees every
+     * way a slot can change (the IInventory methods, direct writes, stack sizes changed in place by hoppers and
+     * containers, a reload from NBT) because it looks at the slots themselves instead of relying on being told.
+     */
+    private void sortInventoryIfNeeded() {
+        if (sortTracker == null) {
+            sortTracker = new InventorySettleTracker(inventory.length);
+        }
+
+        scanInventory(sortTracker, inventory);
+        if (!sortTracker.endScanBeforePass()) {
+            return;
+        }
+
+        sortInventory();
+
+        scanInventory(sortTracker, inventory);
+        sortTracker.endScanAfterPass();
+    }
+
+    @Override
+    public void markDirty() {
+        super.markDirty();
+        // Whoever changed a stack's tag in place is expected to call this; a scan cannot see such a change.
+        if (sortTracker != null) {
+            sortTracker.invalidate();
         }
     }
 
