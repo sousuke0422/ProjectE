@@ -105,4 +105,108 @@ class EmcLedgerTest {
             }
         }
     }
+
+    @Test
+    void canPayComparesWithWhatIsStored() {
+        EmcLedger ledger = new EmcLedger(100);
+
+        assertTrue(ledger.canPay(0));
+        assertTrue(ledger.canPay(100));
+        assertFalse(ledger.canPay(101));
+
+        ledger.remove(100);
+        assertTrue(ledger.canPay(0));
+        assertFalse(ledger.canPay(1));
+    }
+
+    /**
+     * The transmutation mode of the Mercurial Eye as it was: a counter beside the NBT decided what the star could pay
+     * for, and a block that gave EMC back doubled that counter instead of adding the gain.
+     */
+    private static double oldTransmute(double start, int max, long[] gains, long[] costs) {
+        OldNbt star = new OldNbt();
+        star.storedEmc = start;
+        double counter = start;
+
+        for (long gain : gains) {
+            counter += counter < 0 ? 0 : (counter > max ? max : counter);
+            star.add(gain, max);
+        }
+
+        for (long cost : costs) {
+            if (counter >= cost) {
+                counter -= cost;
+                star.remove(cost);
+            }
+        }
+
+        return star.storedEmc;
+    }
+
+    /** The same blocks with the ledger as the only count. Returns the stored EMC and the number of blocks paid for. */
+    private static double[] newTransmute(double start, int max, long[] gains, long[] costs) {
+        EmcLedger ledger = new EmcLedger(start);
+        int paid = 0;
+
+        for (long gain : gains) {
+            ledger.add(gain, max);
+        }
+
+        for (long cost : costs) {
+            if (ledger.canPay(cost)) {
+                ledger.remove(cost);
+                paid++;
+            }
+        }
+
+        return new double[] { ledger.getStored(), paid };
+    }
+
+    @Test
+    void oldCounterLetTheStarGoIntoDebt() {
+        // Three blocks give 1 EMC each, so the old counter read 8000 while the star held 1003
+        long[] gains = { 1, 1, 1 };
+        long[] costs = { 500, 500, 500, 500 };
+
+        assertEquals(-997.0, oldTransmute(1000, 50_000, gains, costs));
+
+        double[] result = newTransmute(1000, 50_000, gains, costs);
+        assertEquals(3.0, result[0]);
+        assertEquals(2.0, result[1]);
+    }
+
+    @Test
+    void oldCounterIgnoredGainsOfAnEmptyStar() {
+        // Doubling zero stays zero: the old code skipped blocks the star could pay for after the gain
+        long[] gains = { 4000 };
+        long[] costs = { 1500, 1500 };
+
+        assertEquals(4000.0, oldTransmute(0, 50_000, gains, costs));
+
+        double[] result = newTransmute(0, 50_000, gains, costs);
+        assertEquals(1000.0, result[0]);
+        assertEquals(2.0, result[1]);
+    }
+
+    @Test
+    void askingFirstNeverOverdraws() {
+        Random rand = new Random(29L);
+
+        for (int run = 0; run < 200; run++) {
+            int max = 50_000 << rand.nextInt(6);
+            EmcLedger ledger = new EmcLedger(rand.nextInt(max + 1));
+
+            for (int step = 0; step < 81; step++) {
+                long amount = rand.nextInt(60_000);
+
+                if (rand.nextInt(4) == 0) {
+                    ledger.add(amount, max);
+                } else if (ledger.canPay(amount)) {
+                    ledger.remove(amount);
+                }
+
+                assertTrue(ledger.getStored() >= 0 && ledger.getStored() <= max, "stored: " + ledger.getStored());
+            }
+        }
+    }
 }

@@ -27,6 +27,11 @@ public final class EmcLedger {
         changed = true;
     }
 
+    /** Whether the stored EMC covers the amount. Asking before every removal keeps the value from going negative. */
+    public boolean canPay(long amount) {
+        return stored >= amount;
+    }
+
     public double getStored() {
         return stored;
     }

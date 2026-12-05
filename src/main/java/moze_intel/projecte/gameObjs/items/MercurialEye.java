@@ -60,7 +60,6 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
 
             int newMeta = inventory[1].getItemDamage();
 
-            double kleinEmc = ItemPE.getEmc(inventory[0]);
             long reqEmc = EMCHelper.getEmcValue(inventory[1]);
 
             byte charge = getCharge(stack);
@@ -129,25 +128,26 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
 
             if (box != null) {
                 // The Klein Star lives in the NBT of the eye: read its EMC once, keep count while blocks are placed
-                // and write it back once, also when placing fails with an exception midway.
+                // and write it back once, also when placing fails with an exception midway. The ledger is the only
+                // count, so what the eye thinks the star can pay for is always what the star really holds.
                 NBTTagCompound kleinSlot = getKleinSlot(stack);
                 NBTTagCompound kleinTag = kleinSlot == null ? null : kleinSlot.getCompoundTag("tag");
                 EmcLedger ledger = new EmcLedger(kleinTag == null ? 0 : kleinTag.getDouble("StoredEMC"));
                 ItemStack kleinStar = null;
 
                 try {
-                    for (int x = (int) box.minX; x <= (int) box.maxX; x++) {
+                    placing: for (int x = (int) box.minX; x <= (int) box.maxX; x++) {
                         for (int y = (int) box.minY; y <= (int) box.maxY; y++) {
                             for (int z = (int) box.minZ; z <= (int) box.maxZ; z++) {
                                 Block oldBlock = world.getBlock(x, y, z);
                                 int oldMeta = oldBlock.getDamageValue(world, x, y, z);
 
                                 if (mode == NORMAL_MODE && oldBlock == Blocks.air) {
-                                    if (kleinEmc < reqEmc) break;
+                                    // Nothing refills the star in this mode: no later position can be paid either
+                                    if (!ledger.canPay(reqEmc)) break placing;
                                     if (PlayerHelper
                                         .checkedPlaceBlock(((EntityPlayerMP) player), x, y, z, newBlock, newMeta)) {
                                         ledger.remove(reqEmc);
-                                        kleinEmc -= reqEmc;
                                     }
                                 } else if (mode == TRANSMUTATION_MODE) {
                                     if ((oldBlock == newBlock && oldMeta == newMeta) || oldBlock == Blocks.air
@@ -167,9 +167,6 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
                                             newBlock,
                                             newMeta)) {
                                             long difference = emc - reqEmc;
-                                            kleinEmc += MathHelper
-                                                .clamp_double(kleinEmc, 0, EMCHelper.getKleinStarMaxEmc(inventory[0]));
-
                                             if (kleinSlot != null) {
                                                 if (kleinStar == null) {
                                                     kleinStar = ItemStack.loadItemStackFromNBT(kleinSlot);
@@ -181,7 +178,7 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
                                     } else if (emc < reqEmc) {
                                         long difference = reqEmc - emc;
 
-                                        if (kleinEmc >= difference) {
+                                        if (ledger.canPay(difference)) {
                                             if (PlayerHelper.checkedReplaceBlock(
                                                 ((EntityPlayerMP) player),
                                                 x,
@@ -189,7 +186,6 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
                                                 z,
                                                 newBlock,
                                                 newMeta)) {
-                                                kleinEmc -= difference;
                                                 ledger.remove(difference);
                                             }
                                         }

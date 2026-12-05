@@ -298,11 +298,13 @@ public abstract class PEToolBase extends ItemMode {
         for (int i = (int) box.minX; i <= box.maxX; i++)
             for (int j = (int) box.minY; j <= box.maxY; j++) for (int k = (int) box.minZ; k <= box.maxZ; k++) {
                 Block b = world.getBlock(i, j, k);
+                // The old check asked whether the tool can harvest the block that was mined, for every neighbour
+                Block checked = ProjectEConfig.digModeChecksEachBlock ? b : block;
 
                 if (b != Blocks.air && b.getBlockHardness(world, i, j, k) != -1
                     && PlayerHelper.hasBreakPermission(((EntityPlayerMP) player), i, j, k)
-                    && (canHarvestBlock(block, stack)
-                        || ForgeHooks.canToolHarvestBlock(block, world.getBlockMetadata(i, j, k), stack))) {
+                    && (canHarvestBlock(checked, stack)
+                        || ForgeHooks.canToolHarvestBlock(checked, world.getBlockMetadata(i, j, k), stack))) {
                     drops.addAll(WorldHelper.getBlockDrops(world, player, b, stack, i, j, k));
                     world.setBlockToAir(i, j, k);
                 }

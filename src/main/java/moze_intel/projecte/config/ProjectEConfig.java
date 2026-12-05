@@ -49,6 +49,7 @@ public final class ProjectEConfig {
     public static float katarDeathAura;
     public static int projectileCooldown;
     public static boolean disableAllRadiusMining;
+    public static boolean digModeChecksEachBlock = true;
     public static int gemChestCooldown;
     public static int arcanaFireRowCooldown = 20;
 
@@ -298,6 +299,11 @@ public final class ProjectEConfig {
                 "items",
                 false,
                 "If set to true, disables all radius-based mining functionaliy (right click of tools)");
+            digModeChecksEachBlock = config.getBoolean(
+                "digModeChecksEachBlock",
+                "items",
+                true,
+                "The 3x dig modes (Tallshot, Wideshot, Longshot) of the Dark/Red Matter Pickaxe and the Red Matter Morning Star only break the neighbouring blocks the tool can harvest. Set to false for the old behaviour, where the check was made on the block you mined: if the tool could harvest that one, neighbours of any kind were broken too, and if it could not, none were.");
             PELogger.logInfo("Loaded configuration file.");
         } catch (Exception e) {
             PELogger.logFatal("Caught exception while loading config file!");
