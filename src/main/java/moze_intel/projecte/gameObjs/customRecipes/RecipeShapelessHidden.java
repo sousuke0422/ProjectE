@@ -1,7 +1,6 @@
 package moze_intel.projecte.gameObjs.customRecipes;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -22,6 +21,41 @@ import moze_intel.projecte.gameObjs.items.KleinStar;
 // This is literally just ShapelessOreRecipe, unchanged. NEI doesn't auto-pick up shapeless recipes registered this way,
 // thus hiding those recipes from the Shapeless Recipes list.
 public class RecipeShapelessHidden implements IRecipe {
+
+    private static final ShapelessMatch.Slots<InventoryCrafting, ItemStack> GRID_SLOTS = new ShapelessMatch.Slots<InventoryCrafting, ItemStack>() {
+
+        @Override
+        public int size(InventoryCrafting grid) {
+            return grid.getSizeInventory();
+        }
+
+        @Override
+        public ItemStack get(InventoryCrafting grid, int slot) {
+            return grid.getStackInSlot(slot);
+        }
+    };
+
+    private static final ShapelessMatch.Ingredients<Object, ItemStack> ORE_INGREDIENTS = new ShapelessMatch.Ingredients<Object, ItemStack>() {
+
+        @SuppressWarnings("unchecked")
+        @Override
+        public boolean accepts(Object ingredient, ItemStack stack) {
+            if (ingredient instanceof ItemStack) {
+                return OreDictionary.itemMatches((ItemStack) ingredient, stack, false);
+            }
+
+            if (ingredient instanceof ArrayList) {
+                ArrayList<ItemStack> ores = (ArrayList<ItemStack>) ingredient;
+                for (int i = 0, size = ores.size(); i < size; i++) {
+                    if (OreDictionary.itemMatches(ores.get(i), stack, false)) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    };
 
     private ItemStack output = null;
     private ArrayList<Object> input = new ArrayList<Object>();
@@ -89,68 +123,34 @@ public class RecipeShapelessHidden implements IRecipe {
      * Returns an Item that is the result of this recipe
      */
     @Override
-    public ItemStack getCraftingResult(InventoryCrafting var1) {
-        return output.copy();
+    public ItemStack getCraftingResult(InventoryCrafting inv) {
+        ItemStack result = output.copy();
+
+        // A crafted Klein Star keeps the EMC of the stars it was made of. The shared recipe output is left alone.
+        if (result.getItem() == ObjHandler.kleinStars) {
+            double storedEMC = 0;
+            for (int i = 0; i < inv.getSizeInventory(); i++) {
+                ItemStack stack = inv.getStackInSlot(i);
+                if (stack != null && stack.getItem() == ObjHandler.kleinStars) {
+                    storedEMC += KleinStar.getEmc(stack);
+                }
+            }
+
+            if (!result.hasTagCompound()) {
+                result.setTagCompound(new NBTTagCompound());
+            }
+            KleinStar.setEmc(result, storedEMC);
+        }
+
+        return result;
     }
 
     /**
      * Used to check if a recipe matches current crafting inventory
      */
-    @SuppressWarnings("unchecked")
     @Override
     public boolean matches(InventoryCrafting inv, World world) {
-        ArrayList<Object> required = new ArrayList<Object>(input);
-
-        double storedEMC = 0;
-        for (int i = 0; i < inv.getSizeInventory(); i++) {
-            ItemStack stack = inv.getStackInSlot(i);
-            if (stack != null && stack.getItem() == ObjHandler.kleinStars) {
-                storedEMC += KleinStar.getEmc(stack);
-            }
-        }
-
-        if (output.getItem() == ObjHandler.kleinStars) {
-            if (!output.hasTagCompound()) {
-                output.setTagCompound(new NBTTagCompound());
-            }
-            KleinStar.setEmc(output, storedEMC);
-        }
-
-        for (int x = 0; x < inv.getSizeInventory(); x++) {
-            ItemStack slot = inv.getStackInSlot(x);
-
-            if (slot != null) {
-                boolean inRecipe = false;
-                Iterator<Object> req = required.iterator();
-
-                while (req.hasNext()) {
-                    boolean match = false;
-
-                    Object next = req.next();
-
-                    if (next instanceof ItemStack) {
-                        match = OreDictionary.itemMatches((ItemStack) next, slot, false);
-                    } else if (next instanceof ArrayList) {
-                        Iterator<ItemStack> itr = ((ArrayList<ItemStack>) next).iterator();
-                        while (itr.hasNext() && !match) {
-                            match = OreDictionary.itemMatches(itr.next(), slot, false);
-                        }
-                    }
-
-                    if (match) {
-                        inRecipe = true;
-                        required.remove(next);
-                        break;
-                    }
-                }
-
-                if (!inRecipe) {
-                    return false;
-                }
-            }
-        }
-
-        return required.isEmpty();
+        return ShapelessMatch.matches(input, inv, GRID_SLOTS, ORE_INGREDIENTS);
     }
 
     /**

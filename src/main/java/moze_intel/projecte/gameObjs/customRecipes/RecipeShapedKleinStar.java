@@ -44,19 +44,6 @@ public class RecipeShapedKleinStar implements IRecipe {
      * Used to check if a recipe matches current crafting inventory
      */
     public boolean matches(InventoryCrafting inv, World world) {
-        double storedEMC = 0;
-        for (int i = 0; i < inv.getSizeInventory(); i++) {
-            ItemStack stack = inv.getStackInSlot(i);
-            if (stack != null && stack.getItem() == ObjHandler.kleinStars) {
-                storedEMC += KleinStar.getEmc(stack);
-            }
-        }
-
-        if (storedEMC != 0 && recipeOutput.getItem() == ObjHandler.kleinStars) {
-            recipeOutput.setTagCompound(new NBTTagCompound());
-            KleinStar.setEmc(recipeOutput, storedEMC);
-        }
-
         for (int i = 0; i <= 3 - this.recipeWidth; ++i) {
             for (int j = 0; j <= 3 - this.recipeHeight; ++j) {
                 if (this.checkMatch(inv, i, j, true)) {
@@ -117,6 +104,22 @@ public class RecipeShapedKleinStar implements IRecipe {
     public ItemStack getCraftingResult(InventoryCrafting p_77572_1_) {
         ItemStack itemstack = this.getRecipeOutput()
             .copy();
+
+        // A crafted Klein Star keeps the EMC of the stars it was made of. The shared recipe output is left alone.
+        if (itemstack.getItem() == ObjHandler.kleinStars) {
+            double storedEMC = 0;
+            for (int i = 0; i < p_77572_1_.getSizeInventory(); i++) {
+                ItemStack stack = p_77572_1_.getStackInSlot(i);
+                if (stack != null && stack.getItem() == ObjHandler.kleinStars) {
+                    storedEMC += KleinStar.getEmc(stack);
+                }
+            }
+
+            if (storedEMC != 0) {
+                itemstack.setTagCompound(new NBTTagCompound());
+                KleinStar.setEmc(itemstack, storedEMC);
+            }
+        }
 
         if (this.field_92101_f) {
             for (int i = 0; i < p_77572_1_.getSizeInventory(); ++i) {

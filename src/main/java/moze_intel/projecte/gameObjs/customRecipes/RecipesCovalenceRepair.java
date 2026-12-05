@@ -25,7 +25,8 @@ public class RecipesCovalenceRepair implements IRecipe {
 
     @Override
     public boolean matches(InventoryCrafting inv, World world) {
-        ItemStack[] dust = new ItemStack[8];
+        // Lowest dust type in the grid; the weakest dust decides whether the repair is allowed
+        int lowestDust = Integer.MAX_VALUE;
         ItemStack tool = null;
         boolean foundItem = false;
         int dustCounter = 0;
@@ -46,7 +47,7 @@ public class RecipesCovalenceRepair implements IRecipe {
                 }
             } else if (input.getItem() == ObjHandler.covalence) {
                 if (dustCounter < 8) {
-                    dust[dustCounter] = input;
+                    lowestDust = Math.min(lowestDust, input.getItemDamage());
                     dustCounter++;
                 } else {
                     return false;
@@ -62,12 +63,8 @@ public class RecipesCovalenceRepair implements IRecipe {
             return false;
         }
 
-        int dustDamage = getDustType(tool);
-
-        for (ItemStack stack : dust) {
-            if (stack != null && stack.getItemDamage() < dustDamage) {
-                return false;
-            }
+        if (lowestDust < getDustType(tool)) {
+            return false;
         }
 
         output = tool.copy();
