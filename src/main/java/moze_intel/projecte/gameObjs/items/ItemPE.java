@@ -5,6 +5,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
+import moze_intel.projecte.config.ProjectEConfig;
 import moze_intel.projecte.gameObjs.ObjHandler;
 import moze_intel.projecte.utils.EMCHelper;
 
@@ -57,7 +58,21 @@ public abstract class ItemPE extends Item {
         double current = getEmc(stack);
 
         if (current < amount) {
-            double consume = EMCHelper.consumePlayerFuel(player, amount - current);
+            double missing = FuelBatch.missing(current, amount);
+            // Creative players get fuel for free, so a batch would only leave unpaid EMC behind in the item.
+            double batch = player.capabilities.isCreativeMode ? missing
+                : FuelBatch.request(current, amount, ProjectEConfig.fuelBatchEmc);
+            double consume = -1;
+
+            if (batch > missing) {
+                // Refill the buffer in one go, so the following uses do not search the inventory again.
+                consume = EMCHelper.consumePlayerFuel(player, batch);
+            }
+
+            if (consume == -1) {
+                // No batching, or not enough fuel for a whole batch: take just what this use needs.
+                consume = EMCHelper.consumePlayerFuel(player, missing);
+            }
 
             if (consume == -1) {
                 return false;

@@ -106,6 +106,13 @@ public class AlchBagInventory implements IInventory {
         }
     }
 
+    /**
+     * @return The color of the bag this inventory was opened from, as used by {@link AlchemicalBags}.
+     */
+    public byte getBagColor() {
+        return (byte) invItem.getItemDamage();
+    }
+
     public ItemStack[] getInventory() {
         return inventory;
     }

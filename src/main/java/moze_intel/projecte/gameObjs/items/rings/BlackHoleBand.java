@@ -1,7 +1,9 @@
 package moze_intel.projecte.gameObjs.items.rings;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.command.IEntitySelector;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
@@ -31,6 +33,10 @@ import moze_intel.projecte.utils.WorldHelper;
 @Optional.Interface(iface = "baubles.api.IBauble", modid = "Baubles")
 public class BlackHoleBand extends RingToggle implements IAlchBagItem, IAlchChestItem, IBauble, IPedestalItem {
 
+    /** Dropped items and loot balls, so one entity search finds both. */
+    private static final IEntitySelector SUCKABLE = entity -> entity instanceof EntityItem
+        || entity instanceof EntityLootBall;
+
     public BlackHoleBand() {
         super("black_hole");
         this.setNoRepair();
@@ -53,18 +59,14 @@ public class BlackHoleBand extends RingToggle implements IAlchBagItem, IAlchChes
 
         EntityPlayer player = (EntityPlayer) entity;
         AxisAlignedBB bBox = player.boundingBox.expand(7, 7, 7);
-        List<EntityItem> itemList = world.getEntitiesWithinAABB(EntityItem.class, bBox);
+        List<Entity> list = world.selectEntitiesWithinAABB(Entity.class, bBox, SUCKABLE);
 
-        for (EntityItem item : itemList) {
-            if (ItemHelper.hasSpace(player.inventory.mainInventory, item.getEntityItem())) {
-                WorldHelper.gravitateEntityTowards(item, player.posX, player.posY, player.posZ);
+        for (Entity e : list) {
+            // Items are only pulled if they fit into the inventory, loot balls always.
+            if (e instanceof EntityLootBall
+                || ItemHelper.hasSpace(player.inventory.mainInventory, ((EntityItem) e).getEntityItem())) {
+                WorldHelper.gravitateEntityTowards(e, player.posX, player.posY, player.posZ);
             }
-        }
-
-        List<EntityLootBall> ballList = world.getEntitiesWithinAABB(EntityLootBall.class, bBox);
-
-        for (EntityLootBall ball : ballList) {
-            WorldHelper.gravitateEntityTowards(ball, player.posX, player.posY, player.posZ);
         }
     }
 
@@ -152,8 +154,21 @@ public class BlackHoleBand extends RingToggle implements IAlchBagItem, IAlchChes
             double centeredY = tile.yCoord + 0.5;
             double centeredZ = tile.zCoord + 0.5;
 
-            for (EntityItem e : (List<EntityItem>) tile.getWorldObj()
-                .getEntitiesWithinAABB(EntityItem.class, aabb)) {
+            List<Entity> list = tile.getWorldObj()
+                .selectEntitiesWithinAABB(Entity.class, aabb, SUCKABLE);
+            // Loot balls are put into the chest after all items, as when they were searched for separately.
+            List<EntityLootBall> balls = null;
+
+            for (Entity entity : list) {
+                if (entity instanceof EntityLootBall) {
+                    if (balls == null) {
+                        balls = new ArrayList<>();
+                    }
+                    balls.add((EntityLootBall) entity);
+                    continue;
+                }
+
+                EntityItem e = (EntityItem) entity;
                 WorldHelper.gravitateEntityTowards(e, centeredX, centeredY, centeredZ);
                 if (!e.worldObj.isRemote && !e.isDead && e.getDistanceSq(centeredX, centeredY, centeredZ) < 1.21) {
                     ItemStack result = ItemHelper.pushStackInInv(tile, e.getEntityItem());
@@ -165,11 +180,12 @@ public class BlackHoleBand extends RingToggle implements IAlchBagItem, IAlchChes
                 }
             }
 
-            for (EntityLootBall e : (List<EntityLootBall>) tile.getWorldObj()
-                .getEntitiesWithinAABB(EntityLootBall.class, aabb)) {
-                WorldHelper.gravitateEntityTowards(e, centeredX, centeredY, centeredZ);
-                if (!e.worldObj.isRemote && !e.isDead && e.getDistanceSq(centeredX, centeredY, centeredZ) < 1.21) {
-                    ItemHelper.pushLootBallInInv(tile, e);
+            if (balls != null) {
+                for (EntityLootBall e : balls) {
+                    WorldHelper.gravitateEntityTowards(e, centeredX, centeredY, centeredZ);
+                    if (!e.worldObj.isRemote && !e.isDead && e.getDistanceSq(centeredX, centeredY, centeredZ) < 1.21) {
+                        ItemHelper.pushLootBallInInv(tile, e);
+                    }
                 }
             }
         }
@@ -179,13 +195,10 @@ public class BlackHoleBand extends RingToggle implements IAlchBagItem, IAlchChes
     public boolean updateInAlchBag(ItemStack[] inv, EntityPlayer player, ItemStack stack) {
         if (stack.getItemDamage() == 1) {
 
-            for (EntityItem e : (List<EntityItem>) player.worldObj
-                .getEntitiesWithinAABB(EntityItem.class, player.boundingBox.expand(5, 5, 5))) {
-                WorldHelper.gravitateEntityTowards(e, player.posX, player.posY, player.posZ);
-            }
+            List<Entity> list = player.worldObj
+                .selectEntitiesWithinAABB(Entity.class, player.boundingBox.expand(5, 5, 5), SUCKABLE);
 
-            for (EntityLootBall e : (List<EntityLootBall>) player.worldObj
-                .getEntitiesWithinAABB(EntityLootBall.class, player.boundingBox.expand(5, 5, 5))) {
+            for (Entity e : list) {
                 WorldHelper.gravitateEntityTowards(e, player.posX, player.posY, player.posZ);
             }
         }

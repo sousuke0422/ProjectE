@@ -15,6 +15,33 @@ public final class AlchemicalBags {
             .getInv(color);
     }
 
+    /**
+     * The stored slot array itself instead of a copy: writes take effect without {@link #set}. Meant for per-tick
+     * code. Do not keep the reference, and do not use it while the bag's container is open (the container works on
+     * its own copy and writes that back when it closes).
+     */
+    public static ItemStack[] getLive(EntityPlayer player, byte color) {
+        return AlchBagProps.getDataFor(player)
+            .getLiveInv(color);
+    }
+
+    /**
+     * Requests a {@link #syncPartial} for the bag on the next tick of a bag item of that color. Use this instead of
+     * syncing directly where many changes can happen in one tick (item pickup), since every sync sends the whole bag.
+     */
+    public static void markSyncNeeded(EntityPlayer player, int color) {
+        AlchBagProps.getDataFor(player)
+            .markSyncNeeded(color);
+    }
+
+    /**
+     * @return Whether a sync was requested through {@link #markSyncNeeded}. Clears the request.
+     */
+    public static boolean pollSyncNeeded(EntityPlayer player, int color) {
+        return AlchBagProps.getDataFor(player)
+            .pollSyncNeeded(color);
+    }
+
     public static void set(EntityPlayer player, byte color, ItemStack[] inv) {
         AlchBagProps.getDataFor(player)
             .setInv(color, inv);

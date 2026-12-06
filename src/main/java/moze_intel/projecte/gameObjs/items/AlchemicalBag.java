@@ -19,10 +19,10 @@ import moze_intel.projecte.PECore;
 import moze_intel.projecte.api.item.IAlchBagItem;
 import moze_intel.projecte.gameObjs.ObjHandler;
 import moze_intel.projecte.gameObjs.container.AlchBagContainer;
+import moze_intel.projecte.gameObjs.container.AlchBagInventory;
 import moze_intel.projecte.playerData.AlchemicalBags;
 import moze_intel.projecte.utils.AchievementHandler;
 import moze_intel.projecte.utils.Constants;
-import moze_intel.projecte.utils.ItemHelper;
 
 public class AlchemicalBag extends ItemPE {
 
@@ -69,10 +69,23 @@ public class AlchemicalBag extends ItemPE {
         }
 
         EntityPlayer player = (EntityPlayer) entity;
-        ItemStack[] inv = AlchemicalBags.get(player, (byte) stack.getItemDamage());
+        byte color = (byte) stack.getItemDamage();
+        AlchBagInventory openBag = player.openContainer instanceof AlchBagContainer
+            ? ((AlchBagContainer) player.openContainer).inventory
+            : null;
+        // Every carried bag gets this call, but each color's inventory must only be ticked once.
+        BagTicking.Target target = BagTicking.decide(
+            isFirstBagOfColor(player, stack, color),
+            openBag != null,
+            openBag != null ? openBag.getBagColor() : 0,
+            color);
 
-        if (player.openContainer instanceof AlchBagContainer) {
-            ItemStack[] openContainerInv = ((AlchBagContainer) player.openContainer).inventory.getInventory();
+        if (target == BagTicking.Target.NONE) {
+            return;
+        }
+
+        if (target == BagTicking.Target.OPEN_CONTAINER) {
+            ItemStack[] openContainerInv = openBag.getInventory();
             for (int i = 0; i < openContainerInv.length; i++) // Do not use foreach - to avoid desync
             {
                 ItemStack current = openContainerInv[i];
@@ -82,20 +95,43 @@ public class AlchemicalBag extends ItemPE {
             }
             // Do not AlchemicalBags.set/syncPartial here - vanilla handles it because it's the open container
         } else {
+            // The stored array itself, not a copy: this runs every tick for every bag color carried, and whatever
+            // the items change is written straight into the bag, so there is nothing to write back. This is never
+            // the color of an open bag GUI, which works on its own copy.
+            ItemStack[] inv = AlchemicalBags.getLive(player, color);
             boolean hasChanged = false;
             for (int i = 0; i < inv.length; i++) // Do not use foreach - to avoid desync
             {
                 ItemStack current = inv[i];
                 if (current != null && current.getItem() instanceof IAlchBagItem) {
-                    hasChanged = ((IAlchBagItem) current.getItem()).updateInAlchBag(inv, player, current);
+                    hasChanged |= ((IAlchBagItem) current.getItem()).updateInAlchBag(inv, player, current);
                 }
             }
 
-            if (!player.worldObj.isRemote && hasChanged) {
-                AlchemicalBags.set(player, ((byte) stack.getItemDamage()), inv);
-                AlchemicalBags.syncPartial(player, stack.getItemDamage());
+            if (!player.worldObj.isRemote) {
+                // Also sends what item pickups put into the bag since the last tick.
+                hasChanged |= AlchemicalBags.pollSyncNeeded(player, stack.getItemDamage());
+
+                if (hasChanged) {
+                    AlchemicalBags.syncPartial(player, stack.getItemDamage());
+                }
             }
         }
+    }
+
+    /**
+     * @return Whether {@code stack} is the first bag of its color in the player's main inventory. All bags of a color
+     *         share one inventory, so only that bag ticks it. A bag that is ticked from somewhere else (not in the
+     *         main inventory) counts as first only if the main inventory holds no bag of its color.
+     */
+    private static boolean isFirstBagOfColor(EntityPlayer player, ItemStack stack, byte color) {
+        for (ItemStack other : player.inventory.mainInventory) {
+            if (other != null && other.getItem() == stack.getItem() && (byte) other.getItemDamage() == color) {
+                return other == stack;
+            }
+        }
+
+        return true;
     }
 
     @Override
@@ -152,12 +188,27 @@ public class AlchemicalBag extends ItemPE {
             }
 
             if (stack.getItem() == ObjHandler.alchBag) {
-                ItemStack[] inv = AlchemicalBags.get(player, ((byte) stack.getItemDamage()));
-                if (ItemHelper.invContainsItem(inv, new ItemStack(ObjHandler.blackHole, 1, 1))
-                    || ItemHelper.invContainsItem(inv, new ItemStack(ObjHandler.voidRing, 1, 1))) return stack;
+                // Read only, so the stored array can be scanned without copying it.
+                if (containsSuctionItem(AlchemicalBags.getLive(player, ((byte) stack.getItemDamage())))) {
+                    return stack;
+                }
             }
         }
 
         return null;
+    }
+
+    /**
+     * @return Whether the bag holds an active Black Hole Band or Void Ring.
+     */
+    private static boolean containsSuctionItem(ItemStack[] inv) {
+        for (ItemStack stack : inv) {
+            if (stack != null && stack.getItemDamage() == 1
+                && (stack.getItem() == ObjHandler.blackHole || stack.getItem() == ObjHandler.voidRing)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

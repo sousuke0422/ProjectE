@@ -38,6 +38,10 @@ import moze_intel.projecte.utils.MathUtils;
 @Optional.Interface(iface = "baubles.api.IBauble", modid = "Baubles")
 public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestItem, IBauble, IPedestalItem {
 
+    // The mod list is fixed before any item exists, so it is looked up once instead of once per inventory slot.
+    private static final boolean CHISEL_LOADED = Loader.isModLoaded("chisel");
+    private static final boolean BAUBLES_LOADED = Loader.isModLoaded("Baubles");
+
     public RepairTalisman() {
         this.setUnlocalizedName("repair_talisman");
         this.setMaxStackSize(1);
@@ -74,7 +78,7 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
                 continue;
             }
 
-            if (Loader.isModLoaded("chisel")) {
+            if (CHISEL_LOADED) {
                 if (chiselCheck(invStack)) continue;
             }
 
@@ -88,7 +92,7 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
             }
         }
 
-        if (Loader.isModLoaded("Baubles")) baubleRepair(player);
+        if (BAUBLES_LOADED) baubleRepair(player);
     }
 
     @Optional.Method(modid = "chisel")
@@ -194,10 +198,12 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
         AlchChestTile tile = ((AlchChestTile) world.getTileEntity(x, y, z));
 
         byte coolDown = stack.stackTagCompound.getByte("Cooldown");
+        boolean hasCooldownTag = stack.stackTagCompound.hasKey("Cooldown");
+        RepairCooldown.Action action = RepairCooldown.decide(hasCooldownTag, coolDown, world.getTotalWorldTime());
 
-        if (coolDown > 0) {
+        if (action == RepairCooldown.Action.COUNT_DOWN) {
             stack.stackTagCompound.setByte("Cooldown", (byte) (coolDown - 1));
-        } else {
+        } else if (action == RepairCooldown.Action.SCAN) {
             boolean hasAction = false;
 
             for (int i = 0; i < tile.getSizeInventory(); i++) {
@@ -220,8 +226,11 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
             }
 
             if (hasAction) {
-                stack.stackTagCompound.setByte("Cooldown", (byte) 19);
+                stack.stackTagCompound.setByte("Cooldown", RepairCooldown.COOLDOWN);
                 tile.markDirty();
+            } else if (hasCooldownTag) {
+                // Nothing left to repair: drop the tag, so the idle talisman writes no NBT (see RepairCooldown).
+                stack.stackTagCompound.removeTag("Cooldown");
             }
         }
     }
@@ -237,10 +246,13 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
         }
 
         byte coolDown = stack.stackTagCompound.getByte("Cooldown");
+        boolean hasCooldownTag = stack.stackTagCompound.hasKey("Cooldown");
+        RepairCooldown.Action action = RepairCooldown
+            .decide(hasCooldownTag, coolDown, player.worldObj.getTotalWorldTime());
 
-        if (coolDown > 0) {
+        if (action == RepairCooldown.Action.COUNT_DOWN) {
             stack.stackTagCompound.setByte("Cooldown", (byte) (coolDown - 1));
-        } else {
+        } else if (action == RepairCooldown.Action.SCAN) {
             boolean hasAction = false;
 
             for (int i = 0; i < inv.length; i++) {
@@ -262,8 +274,11 @@ public class RepairTalisman extends ItemPE implements IAlchBagItem, IAlchChestIt
             }
 
             if (hasAction) {
-                stack.stackTagCompound.setByte("Cooldown", (byte) 19);
+                stack.stackTagCompound.setByte("Cooldown", RepairCooldown.COOLDOWN);
                 return true;
+            } else if (hasCooldownTag) {
+                // Nothing left to repair: drop the tag, so the idle talisman writes no NBT (see RepairCooldown).
+                stack.stackTagCompound.removeTag("Cooldown");
             }
         }
         return false;
