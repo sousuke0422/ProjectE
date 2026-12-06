@@ -40,18 +40,26 @@ public class CraftingMapper implements IEMCMapper<NormalizedSimpleStack, Long> {
     public void addMappings(IMappingCollector<NormalizedSimpleStack, Long> mapper, final Configuration config) {
         recipeCount.clear();
         canNotMap.clear();
+        // Config values are read lazily (on first use) and cached for this call, so the properties are created in
+        // mapping.cfg under exactly the same conditions as before, without a lookup per recipe/ingredient.
+        final Boolean[] recipeMapperEnabled = new Boolean[recipeMappers.size()];
+        Boolean emcDependencyForUnconsumedItems = null;
         recipeloop: for (IRecipe recipe : (Iterable<IRecipe>) CraftingManager.getInstance()
             .getRecipeList()) {
             boolean handled = false;
             ItemStack recipeOutput = recipe.getRecipeOutput();
             if (recipeOutput == null) continue;
             NormalizedSimpleStack recipeOutputNorm = NormalizedSimpleStack.getFor(recipeOutput);
-            for (IRecipeMapper recipeMapper : recipeMappers) {
-                if (!config.getBoolean(
-                    "enable" + recipeMapper.getName(),
-                    "IRecipeImplementations",
-                    true,
-                    recipeMapper.getDescription())) continue;
+            for (int mapperIndex = 0; mapperIndex < recipeMapperEnabled.length; mapperIndex++) {
+                IRecipeMapper recipeMapper = recipeMappers.get(mapperIndex);
+                if (recipeMapperEnabled[mapperIndex] == null) {
+                    recipeMapperEnabled[mapperIndex] = config.getBoolean(
+                        "enable" + recipeMapper.getName(),
+                        "IRecipeImplementations",
+                        true,
+                        recipeMapper.getDescription());
+                }
+                if (!recipeMapperEnabled[mapperIndex]) continue;
                 if (recipeMapper.canHandle(recipe)) {
                     handled = true;
                     Iterable<CraftingIngredients> craftingIngredientIterable = recipeMapper.getIngredientsFor(recipe);
@@ -77,15 +85,20 @@ public class CraftingMapper implements IEMCMapper<NormalizedSimpleStack, Long> {
                                                     -1);
                                             }
                                             ingredientMap.addIngredient(NormalizedSimpleStack.getFor(stack), 1);
-                                        } else if (config.getBoolean(
-                                            "emcDependencyForUnconsumedItems",
-                                            "",
-                                            true,
-                                            "If this option is enabled items that are made by crafting, with unconsumed ingredients, should only get an emc value, if the unconsumed item also has a value. (Examples: Extra Utilities Sigil, Cutting Board, Mixer, Juicer...)")) {
+                                        } else {
+                                            if (emcDependencyForUnconsumedItems == null) {
+                                                emcDependencyForUnconsumedItems = config.getBoolean(
+                                                    "emcDependencyForUnconsumedItems",
+                                                    "",
+                                                    true,
+                                                    "If this option is enabled items that are made by crafting, with unconsumed ingredients, should only get an emc value, if the unconsumed item also has a value. (Examples: Extra Utilities Sigil, Cutting Board, Mixer, Juicer...)");
+                                            }
+                                            if (emcDependencyForUnconsumedItems) {
                                                 // Container Item does not leave the crafting grid: we add an EMC
                                                 // dependency anyway.
                                                 ingredientMap.addIngredient(NormalizedSimpleStack.getFor(stack), 0);
                                             }
+                                        }
                                     } catch (Exception e) {
                                         PELogger.logFatal(
                                             "Exception in CraftingMapper when parsing Recipe Ingredients: RecipeType: %s, Ingredient: %s",

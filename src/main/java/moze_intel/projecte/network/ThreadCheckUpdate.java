@@ -24,6 +24,7 @@ public class ThreadCheckUpdate extends Thread {
 
     private static boolean hasRunServer = false;
     private static boolean hasRunClient = false;
+    private static final int TIMEOUT_MILLIS = 10_000;
     private final String changelogURL = "https://raw.githubusercontent.com/TeamBlackCrystal/FMProjectE/MC17/Changelog.txt";
     private final String changelogDevURL = "https://raw.githubusercontent.com/TeamBlackCrystal/FMProjectE/MC17/ChangelogDev.txt";
     private final String githubURL = "https://github.com/TeamBlackCrystal/FMProjectE";
@@ -42,6 +43,8 @@ public class ThreadCheckUpdate extends Thread {
 
         try {
             connection = (HttpURLConnection) new URL(changelogURL).openConnection();
+            connection.setConnectTimeout(TIMEOUT_MILLIS);
+            connection.setReadTimeout(TIMEOUT_MILLIS);
 
             connection.connect();
 

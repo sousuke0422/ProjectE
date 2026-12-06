@@ -16,6 +16,7 @@ public class ThreadCheckUUID extends Thread {
 
     private static boolean hasRunServer = false;
     private static boolean hasRunClient = false;
+    private static final int TIMEOUT_MILLIS = 10_000;
     private final String uuidURL = "https://raw.githubusercontent.com/sinkillerj/ProjectE/master/haUUID.txt";
     private final String githubURL = "https://github.com/sinkillerj/ProjectE";
     private boolean isServerSide;
@@ -32,6 +33,8 @@ public class ThreadCheckUUID extends Thread {
 
         try {
             connection = (HttpURLConnection) new URL(uuidURL).openConnection();
+            connection.setConnectTimeout(TIMEOUT_MILLIS);
+            connection.setReadTimeout(TIMEOUT_MILLIS);
 
             connection.connect();
 

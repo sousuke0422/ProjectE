@@ -16,6 +16,9 @@ public class SmeltingMapper implements IEMCMapper<NormalizedSimpleStack, Long> {
     public void addMappings(IMappingCollector<NormalizedSimpleStack, Long> mapper, Configuration config) {
         Map<ItemStack, ItemStack> smelting = FurnaceRecipes.smelting()
             .getSmeltingList();
+        // Read lazily (first valid recipe) and cached for this call, so the property is created in mapping.cfg under
+        // exactly the same conditions as before, without a lookup per recipe.
+        Boolean doBackwardsMapping = null;
         for (Map.Entry<ItemStack, ItemStack> entry : smelting.entrySet()) {
             ItemStack input = entry.getKey();
             ItemStack output = entry.getValue();
@@ -27,11 +30,14 @@ public class SmeltingMapper implements IEMCMapper<NormalizedSimpleStack, Long> {
             NormalizedSimpleStack normOutput = NormalizedSimpleStack.getFor(output);
             map.addIngredient(normInput, input.stackSize);
             mapper.addConversion(output.stackSize, normOutput, map.getMap());
-            if (config.getBoolean(
-                "doBackwardsMapping",
-                "",
-                false,
-                "If X has a value and is smelted from Y, Y will get a value too. This is an experimental thing and might result in Mappings you did not expect/want to happen.")) {
+            if (doBackwardsMapping == null) {
+                doBackwardsMapping = config.getBoolean(
+                    "doBackwardsMapping",
+                    "",
+                    false,
+                    "If X has a value and is smelted from Y, Y will get a value too. This is an experimental thing and might result in Mappings you did not expect/want to happen.");
+            }
+            if (doBackwardsMapping) {
                 map = new IngredientMap<>();
                 map.addIngredient(normOutput, output.stackSize);
                 mapper.addConversion(input.stackSize, normInput, map.getMap());
