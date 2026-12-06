@@ -1,5 +1,7 @@
 package moze_intel.projecte.events;
 
+import java.util.UUID;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.util.ResourceLocation;
@@ -18,17 +20,19 @@ public class PlayerRender {
 
     private static ModelYue yuemodel = new ModelYue();
 
-    private static String sinuuid = "5f86012c-ca4b-451a-989c-8fab167af647";
-    private static String claruuid = "e5c59746-9cf7-4940-a849-d09e1f1efc13";
+    private static final UUID SIN_UUID = UUID.fromString("5f86012c-ca4b-451a-989c-8fab167af647");
+    private static final UUID CLAR_UUID = UUID.fromString("e5c59746-9cf7-4940-a849-d09e1f1efc13");
 
-    private String playeruuid = "";
+    private static final ResourceLocation HEART_CIRCLE = new ResourceLocation(
+        "projecte:textures/models/heartcircle.png");
+    private static final ResourceLocation YUE_CIRCLE = new ResourceLocation("projecte:textures/models/yuecircle.png");
 
     @SubscribeEvent
     public void playerRender(RenderPlayerEvent.Specials.Pre evt) {
-        playeruuid = evt.entityPlayer.getUniqueID()
-            .toString();
+        UUID playerUuid = evt.entityPlayer.getUniqueID();
+        boolean isClar = CLAR_UUID.equals(playerUuid);
 
-        if (playeruuid.equals(sinuuid) || playeruuid.equals(claruuid)) {
+        if (isClar || SIN_UUID.equals(playerUuid)) {
             GL11.glPushMatrix();
             evt.renderer.modelBipedMain.bipedBody.postRender(0.0625f);
             if (evt.entityPlayer.isSneaking()) {
@@ -42,14 +46,12 @@ public class PlayerRender {
             GL11.glDisable(GL11.GL_LIGHTING);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240f, 240f);
 
-            if (playeruuid.equals(claruuid)) {
+            if (isClar) {
                 GL11.glColor4f(0.49F, 0.97F, 1.0F, 1.0F);
-                Minecraft.getMinecraft().renderEngine
-                    .bindTexture(new ResourceLocation("projecte:textures/models/heartcircle.png"));
+                Minecraft.getMinecraft().renderEngine.bindTexture(HEART_CIRCLE);
             } else {
                 GL11.glColor4f(0.0F, 1.0F, 0.0F, 1.0F);
-                Minecraft.getMinecraft().renderEngine
-                    .bindTexture(new ResourceLocation("projecte:textures/models/yuecircle.png"));
+                Minecraft.getMinecraft().renderEngine.bindTexture(YUE_CIRCLE);
             }
 
             yuemodel.renderAll();

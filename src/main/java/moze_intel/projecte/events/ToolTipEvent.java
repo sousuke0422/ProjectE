@@ -32,12 +32,13 @@ public class ToolTipEvent {
     @SubscribeEvent
     public void tTipEvent(ItemTooltipEvent event) {
         ItemStack current = event.itemStack;
-        Item currentItem = current.getItem();
-        Block currentBlock = Block.getBlockFromItem(currentItem);
 
         if (current == null) {
             return;
         }
+
+        Item currentItem = current.getItem();
+        Block currentBlock = Block.getBlockFromItem(currentItem);
 
         if (currentBlock == ObjHandler.dmPedestal) {
             event.toolTip.add(StatCollector.translateToLocal("pe.pedestal.tooltip1"));
@@ -48,34 +49,20 @@ public class ToolTipEvent {
             event.toolTip.add(StatCollector.translateToLocal("pe.manual.tooltip1"));
         }
 
-        if (ProjectEConfig.showPedestalTooltip && currentItem instanceof IPedestalItem) {
-            if (ProjectEConfig.showPedestalTooltipInGUI) {
-                if (Minecraft.getMinecraft().currentScreen instanceof GUIPedestal) {
-                    event.toolTip.add(
-                        EnumChatFormatting.DARK_PURPLE + StatCollector.translateToLocal("pe.pedestal.on_pedestal")
-                            + " ");
-                    List<String> description = ((IPedestalItem) currentItem).getPedestalDescription();
-                    if (description.isEmpty()) {
-                        event.toolTip.add(IPedestalItem.TOOLTIPDISABLED);
-                    } else {
-                        event.toolTip.addAll(((IPedestalItem) currentItem).getPedestalDescription());
-                    }
-                }
+        if (ProjectEConfig.showPedestalTooltip && currentItem instanceof IPedestalItem
+            && (!ProjectEConfig.showPedestalTooltipInGUI
+                || Minecraft.getMinecraft().currentScreen instanceof GUIPedestal)) {
+            event.toolTip
+                .add(EnumChatFormatting.DARK_PURPLE + StatCollector.translateToLocal("pe.pedestal.on_pedestal") + " ");
+            List<String> description = ((IPedestalItem) currentItem).getPedestalDescription();
+            if (description.isEmpty()) {
+                event.toolTip.add(IPedestalItem.TOOLTIPDISABLED);
             } else {
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + StatCollector.translateToLocal("pe.pedestal.on_pedestal") + " ");
-                List<String> description = ((IPedestalItem) currentItem).getPedestalDescription();
-                if (description.isEmpty()) {
-                    event.toolTip.add(IPedestalItem.TOOLTIPDISABLED);
-                } else {
-                    event.toolTip.addAll(((IPedestalItem) currentItem).getPedestalDescription());
-                }
+                event.toolTip.addAll(description);
             }
-
         }
-
         if (ProjectEConfig.showUnlocalizedNames) {
-            event.toolTip.add("UN: " + Item.itemRegistry.getNameForObject(current.getItem()));
+            event.toolTip.add("UN: " + Item.itemRegistry.getNameForObject(currentItem));
         }
 
         if (ProjectEConfig.showODNames) {
@@ -90,8 +77,10 @@ public class ToolTipEvent {
         }
 
         if (ProjectEConfig.showEMCTooltip) {
-            if (EMCHelper.doesItemHaveEmc(current)) {
-                long value = EMCHelper.getEmcValue(current);
+            Long emcValue = EMCHelper.getEmcValueIfPresent(current);
+
+            if (emcValue != null) {
+                long value = emcValue;
 
                 event.toolTip.add(
                     EnumChatFormatting.YELLOW + StatCollector.translateToLocal("pe.emc.emc_tooltip_prefix")
@@ -114,9 +103,9 @@ public class ToolTipEvent {
                                 EnumChatFormatting.YELLOW + I18n.format("pe.emc.stackemc_tooltip_prefix")
                                     + " "
                                     + EnumChatFormatting.WHITE
-                                    + Constants.EMC_FORMATTER.format(value * current.stackSize)
+                                    + Constants.EMC_FORMATTER.format(total)
                                     + EnumChatFormatting.BLUE
-                                    + EMCHelper.getEmcSellString(current, current.stackSize));
+                                    + EMCHelper.getEmcSellString(value, current.stackSize));
                         }
                     } catch (ArithmeticException e) {
                         // total = Long.MAX_VALUE;
@@ -139,125 +128,79 @@ public class ToolTipEvent {
         }
 
         if (ProjectEConfig.showStatTooltip) {
-            /**
-             * Collector ToolTips
-             */
-            String unit = StatCollector.translateToLocal("pe.emc.name");
-            String rate = StatCollector.translateToLocal("pe.emc.rate");
-
+            // The unit strings are only translated for a block that shows them.
             if (currentBlock == ObjHandler.energyCollector) {
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxgenrate_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + rate,
-                        Constants.COLLECTOR_MK1_GEN));
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxstorage_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + unit,
-                        Constants.COLLECTOR_MK1_MAX));
+                addStatTooltip(
+                    event.toolTip,
+                    "pe.emc.maxgenrate_tooltip",
+                    Constants.COLLECTOR_MK1_GEN,
+                    Constants.COLLECTOR_MK1_MAX);
             }
 
             if (currentBlock == ObjHandler.collectorMK2) {
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxgenrate_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + rate,
-                        Constants.COLLECTOR_MK2_GEN));
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxstorage_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + unit,
-                        Constants.COLLECTOR_MK2_MAX));
+                addStatTooltip(
+                    event.toolTip,
+                    "pe.emc.maxgenrate_tooltip",
+                    Constants.COLLECTOR_MK2_GEN,
+                    Constants.COLLECTOR_MK2_MAX);
             }
 
             if (currentBlock == ObjHandler.collectorMK3) {
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxgenrate_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + rate,
-                        Constants.COLLECTOR_MK3_GEN));
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxstorage_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + unit,
-                        Constants.COLLECTOR_MK3_MAX));
+                addStatTooltip(
+                    event.toolTip,
+                    "pe.emc.maxgenrate_tooltip",
+                    Constants.COLLECTOR_MK3_GEN,
+                    Constants.COLLECTOR_MK3_MAX);
             }
 
-            /**
-             * Relay ToolTips
-             */
             if (currentBlock == ObjHandler.relay) {
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxoutrate_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + rate,
-                        Constants.RELAY_MK1_OUTPUT));
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxstorage_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + unit,
-                        Constants.RELAY_MK1_MAX));
+                addStatTooltip(
+                    event.toolTip,
+                    "pe.emc.maxoutrate_tooltip",
+                    Constants.RELAY_MK1_OUTPUT,
+                    Constants.RELAY_MK1_MAX);
             }
 
             if (currentBlock == ObjHandler.relayMK2) {
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxoutrate_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + rate,
-                        Constants.RELAY_MK2_OUTPUT));
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxstorage_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + unit,
-                        Constants.RELAY_MK2_MAX));
+                addStatTooltip(
+                    event.toolTip,
+                    "pe.emc.maxoutrate_tooltip",
+                    Constants.RELAY_MK2_OUTPUT,
+                    Constants.RELAY_MK2_MAX);
             }
 
             if (currentBlock == ObjHandler.relayMK3) {
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxoutrate_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + rate,
-                        Constants.RELAY_MK3_OUTPUT));
-                event.toolTip.add(
-                    EnumChatFormatting.DARK_PURPLE + String.format(
-                        StatCollector.translateToLocal("pe.emc.maxstorage_tooltip") + EnumChatFormatting.BLUE
-                            + " %d "
-                            + unit,
-                        Constants.RELAY_MK3_MAX));
+                addStatTooltip(
+                    event.toolTip,
+                    "pe.emc.maxoutrate_tooltip",
+                    Constants.RELAY_MK3_OUTPUT,
+                    Constants.RELAY_MK3_MAX);
             }
         }
-
         if (current.hasTagCompound()) {
             if (current.stackTagCompound.getBoolean("ProjectEBlock")) {
                 event.toolTip.add(EnumChatFormatting.GREEN + StatCollector.translateToLocal("pe.misc.wrenched_block"));
 
-                if (current.stackTagCompound.getDouble("EMC") > 0) {
+                double blockEmc = current.stackTagCompound.getDouble("EMC");
+
+                if (blockEmc > 0) {
                     event.toolTip.add(
                         EnumChatFormatting.YELLOW + String.format(
                             StatCollector.translateToLocal("pe.emc.storedemc_tooltip") + " "
                                 + EnumChatFormatting.RESET
                                 + "%,d",
-                            (int) current.stackTagCompound.getDouble("EMC")));
+                            (int) blockEmc));
                 }
             }
-            if (current.getItem() instanceof IItemEmc || current.stackTagCompound.hasKey("StoredEMC")) {
-                double value = 0;
-                if (current.stackTagCompound.hasKey("StoredEMC")) {
+
+            boolean hasStoredEmcTag = current.stackTagCompound.hasKey("StoredEMC");
+
+            if (hasStoredEmcTag || currentItem instanceof IItemEmc) {
+                double value;
+                if (hasStoredEmcTag) {
                     value = current.stackTagCompound.getDouble("StoredEMC");
                 } else {
-                    value = ((IItemEmc) current.getItem()).getStoredEmc(current);
+                    value = ((IItemEmc) currentItem).getStoredEmc(current);
                 }
 
                 event.toolTip.add(
@@ -277,5 +220,23 @@ public class ToolTipEvent {
                                 current.stackTagCompound.getInteger("StoredXP")));
             }
         }
+    }
+
+    /**
+     * Adds the rate and storage lines of a collector or relay.
+     */
+    private static void addStatTooltip(List<String> toolTip, String rateKey, int rate, int max) {
+        toolTip.add(
+            EnumChatFormatting.DARK_PURPLE + String.format(
+                StatCollector.translateToLocal(rateKey) + EnumChatFormatting.BLUE
+                    + " %d "
+                    + StatCollector.translateToLocal("pe.emc.rate"),
+                rate));
+        toolTip.add(
+            EnumChatFormatting.DARK_PURPLE + String.format(
+                StatCollector.translateToLocal("pe.emc.maxstorage_tooltip") + EnumChatFormatting.BLUE
+                    + " %d "
+                    + StatCollector.translateToLocal("pe.emc.name"),
+                max));
     }
 }

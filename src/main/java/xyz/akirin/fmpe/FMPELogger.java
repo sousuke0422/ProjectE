@@ -55,7 +55,7 @@ public class FMPELogger {
         if (ProjectEConfig.enableDebugLog) // visible in main console
         {
             logger.info(String.format(msg, args));
-        } else {
+        } else if (logger.isDebugEnabled()) { // do not format a message nothing will log
             logger.debug(String.format(msg, args)); // fml log
         }
     }

@@ -1,6 +1,6 @@
 package moze_intel.projecte.utils;
 
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 import net.minecraft.util.StatCollector;
 
@@ -23,8 +23,8 @@ public final class MathUtils {
     }
 
     public static int randomIntInRange(int min, int max) {
-        Random rand = new Random();
-        return rand.nextInt((max - min) + 1) + min;
+        return ThreadLocalRandom.current()
+            .nextInt((max - min) + 1) + min;
     }
 
     /**
