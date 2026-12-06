@@ -35,14 +35,14 @@ import moze_intel.projecte.config.ProjectEConfig;
 import moze_intel.projecte.gameObjs.entity.EntityWaterProjectile;
 import moze_intel.projecte.gameObjs.tiles.DMPedestalTile;
 import moze_intel.projecte.utils.ClientKeyHelper;
-import moze_intel.projecte.utils.Constants;
 import moze_intel.projecte.utils.FluidHelper;
 import moze_intel.projecte.utils.MathUtils;
 import moze_intel.projecte.utils.PEKeybind;
 import moze_intel.projecte.utils.PlayerHelper;
 
 @Optional.Interface(iface = "baubles.api.IBauble", modid = "Baubles")
-public class EvertideAmulet extends ItemPE implements IProjectileShooter, IBauble, IPedestalItem, IFluidContainerItem {
+public class EvertideAmulet extends ItemPE
+    implements IProjectileShooter, IBauble, IPedestalItem, IFluidContainerItem, IWalkSpeedBooster {
 
     public EvertideAmulet() {
         this.setUnlocalizedName("evertide_amulet");
@@ -156,30 +156,33 @@ public class EvertideAmulet extends ItemPE implements IProjectileShooter, IBaubl
 
         EntityPlayer player = (EntityPlayer) entity;
 
-        int x = (int) Math.floor(player.posX);
-        int y = (int) (player.posY - player.getYOffset());
-        int z = (int) Math.floor(player.posZ);
-
-        if ((world.getBlock(x, y - 1, z) == Blocks.water || world.getBlock(x, y - 1, z) == Blocks.flowing_water)
-            && world.getBlock(x, y, z) == Blocks.air) {
+        // The walk speed boost that goes with this is handled by WalkSpeedBoosts, for all amulets of a player at once
+        if (isStandingOnWater(player)) {
             if (!player.isSneaking()) {
                 player.motionY = 0.0D;
                 player.fallDistance = 0.0F;
                 player.onGround = true;
             }
-
-            if (!world.isRemote && player.capabilities.getWalkSpeed() < 0.25F) {
-                PlayerHelper.setPlayerWalkSpeed(player, 0.25F);
-            }
         } else if (!world.isRemote) {
             if (player.isInWater()) {
                 player.setAir(300);
             }
-
-            if (player.capabilities.getWalkSpeed() != Constants.PLAYER_WALK_SPEED) {
-                PlayerHelper.setPlayerWalkSpeed(player, Constants.PLAYER_WALK_SPEED);
-            }
         }
+    }
+
+    private static boolean isStandingOnWater(EntityPlayer player) {
+        World world = player.worldObj;
+        int x = (int) Math.floor(player.posX);
+        int y = (int) (player.posY - player.getYOffset());
+        int z = (int) Math.floor(player.posZ);
+
+        Block below = world.getBlock(x, y - 1, z);
+        return (below == Blocks.water || below == Blocks.flowing_water) && world.getBlock(x, y, z) == Blocks.air;
+    }
+
+    @Override
+    public boolean wantsWalkSpeedBoost(ItemStack stack, EntityPlayer player) {
+        return isStandingOnWater(player);
     }
 
     @Override

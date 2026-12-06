@@ -2,6 +2,7 @@ package moze_intel.projecte.gameObjs.items;
 
 import java.util.List;
 
+import net.minecraft.block.Block;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -30,14 +31,14 @@ import moze_intel.projecte.config.ProjectEConfig;
 import moze_intel.projecte.gameObjs.entity.EntityLavaProjectile;
 import moze_intel.projecte.gameObjs.tiles.DMPedestalTile;
 import moze_intel.projecte.utils.ClientKeyHelper;
-import moze_intel.projecte.utils.Constants;
 import moze_intel.projecte.utils.FluidHelper;
 import moze_intel.projecte.utils.MathUtils;
 import moze_intel.projecte.utils.PEKeybind;
 import moze_intel.projecte.utils.PlayerHelper;
 
 @Optional.Interface(iface = "baubles.api.IBauble", modid = "Baubles")
-public class VolcaniteAmulet extends ItemPE implements IProjectileShooter, IBauble, IPedestalItem, IFireProtector {
+public class VolcaniteAmulet extends ItemPE
+    implements IProjectileShooter, IBauble, IPedestalItem, IFireProtector, IWalkSpeedBooster {
 
     public VolcaniteAmulet() {
         this.setUnlocalizedName("volcanite_amulet");
@@ -119,28 +120,31 @@ public class VolcaniteAmulet extends ItemPE implements IProjectileShooter, IBaub
     public void onUpdate(ItemStack stack, World world, Entity entity, int invSlot, boolean par5) {
         if (invSlot > 8 || !(entity instanceof EntityPlayer)) return;
 
-        EntityPlayer player = (EntityPlayer) entity;
+        walkOnLava((EntityPlayer) entity);
+    }
 
+    /** The walk speed boost that goes with this is handled by WalkSpeedBoosts, for all amulets of a player at once. */
+    private static void walkOnLava(EntityPlayer player) {
+        if (isStandingOnLava(player) && !player.isSneaking()) {
+            player.motionY = 0.0D;
+            player.fallDistance = 0.0F;
+            player.onGround = true;
+        }
+    }
+
+    private static boolean isStandingOnLava(EntityPlayer player) {
+        World world = player.worldObj;
         int x = (int) Math.floor(player.posX);
         int y = (int) (player.posY - player.getYOffset());
         int z = (int) Math.floor(player.posZ);
 
-        if ((world.getBlock(x, y - 1, z) == Blocks.lava || world.getBlock(x, y - 1, z) == Blocks.flowing_lava)
-            && world.getBlock(x, y, z) == Blocks.air) {
-            if (!player.isSneaking()) {
-                player.motionY = 0.0D;
-                player.fallDistance = 0.0F;
-                player.onGround = true;
-            }
+        Block below = world.getBlock(x, y - 1, z);
+        return (below == Blocks.lava || below == Blocks.flowing_lava) && world.getBlock(x, y, z) == Blocks.air;
+    }
 
-            if (!world.isRemote && player.capabilities.getWalkSpeed() < 0.25F) {
-                PlayerHelper.setPlayerWalkSpeed(player, 0.25F);
-            }
-        } else if (!world.isRemote) {
-            if (player.capabilities.getWalkSpeed() != Constants.PLAYER_WALK_SPEED) {
-                PlayerHelper.setPlayerWalkSpeed(player, Constants.PLAYER_WALK_SPEED);
-            }
-        }
+    @Override
+    public boolean wantsWalkSpeedBoost(ItemStack stack, EntityPlayer player) {
+        return isStandingOnLava(player);
     }
 
     @Override
@@ -186,29 +190,7 @@ public class VolcaniteAmulet extends ItemPE implements IProjectileShooter, IBaub
             return;
         }
 
-        EntityPlayer player = (EntityPlayer) ent;
-        World world = player.worldObj;
-
-        int x = (int) Math.floor(player.posX);
-        int y = (int) (player.posY - player.getYOffset());
-        int z = (int) Math.floor(player.posZ);
-
-        if ((world.getBlock(x, y - 1, z) == Blocks.lava || world.getBlock(x, y - 1, z) == Blocks.flowing_lava)
-            && world.getBlock(x, y, z) == Blocks.air) {
-            if (!player.isSneaking()) {
-                player.motionY = 0.0D;
-                player.fallDistance = 0.0F;
-                player.onGround = true;
-            }
-
-            if (!world.isRemote && player.capabilities.getWalkSpeed() < 0.25F) {
-                PlayerHelper.setPlayerWalkSpeed(player, 0.25F);
-            }
-        } else if (!world.isRemote) {
-            if (player.capabilities.getWalkSpeed() != Constants.PLAYER_WALK_SPEED) {
-                PlayerHelper.setPlayerWalkSpeed(player, Constants.PLAYER_WALK_SPEED);
-            }
-        }
+        walkOnLava((EntityPlayer) ent);
     }
 
     @Override
