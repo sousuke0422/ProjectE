@@ -102,9 +102,10 @@ public class NEIKleinStarHandler extends ShapedRecipeHandler {
         List<IRecipe> allrecipes = CraftingManager.getInstance()
             .getRecipeList();
         for (IRecipe irecipe : allrecipes) {
-            if (NEIServerUtils.areStacksSameTypeCrafting(irecipe.getRecipeOutput(), result)) {
-                if (irecipe instanceof RecipeShapelessHidden && irecipe.getRecipeOutput()
-                    .getItem() == ObjHandler.kleinStars) {
+            // Nearly every recipe fails the type check, so it goes before the stack comparison
+            if (irecipe instanceof RecipeShapelessHidden && irecipe.getRecipeOutput()
+                .getItem() == ObjHandler.kleinStars) {
+                if (NEIServerUtils.areStacksSameTypeCrafting(irecipe.getRecipeOutput(), result)) {
                     arecipes.add(
                         new CachedKleinStarRecipe(
                             ((RecipeShapelessHidden) irecipe).getInput(),

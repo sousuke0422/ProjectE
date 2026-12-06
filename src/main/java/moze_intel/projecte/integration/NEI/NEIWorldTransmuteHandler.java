@@ -32,47 +32,68 @@ public class NEIWorldTransmuteHandler extends TemplateRecipeHandler {
 
     public class CachedTransmutationRecipe extends CachedRecipe {
 
-        private MetaBlock input;
-        private MetaBlock output;
+        // Built once per recipe: NEI asks for these every frame. A block with a real meta gives a single item, so
+        // there is no permutation for NEI to switch on the shared stacks, and this handler never moves them.
+        private final PositionedStack ingredient;
+        private final PositionedStack result;
+        private final PositionedStack philosStone;
         public boolean sneaking;
 
-        public CachedTransmutationRecipe(MetaBlock in, boolean sneak) {
-
-            input = in;
+        public CachedTransmutationRecipe(MetaBlock in, MetaBlock output, boolean sneak) {
             sneaking = sneak;
-            output = WorldTransmutations.getWorldTransmutation(in, sneaking);
 
+            ingredient = new PositionedStack(in.toItemStack(), 22, 23);
+            result = new PositionedStack(output.toItemStack(), 128, 23);
+            philosStone = new PositionedStack(new ItemStack(ObjHandler.philosStone), 60, 23);
         }
 
         @Override
         public PositionedStack getIngredient() {
-            ItemStack is = input.toItemStack();
-            return new PositionedStack(is, 22, 23);
-
+            return ingredient;
         }
 
         @Override
         public PositionedStack getResult() {
-            ItemStack result = output.toItemStack();
-            return new PositionedStack(result, 128, 23);
-
+            return result;
         }
 
         @Override
         public PositionedStack getOtherStack() {
-            return new PositionedStack(new ItemStack(ObjHandler.philosStone), 60, 23);
+            return philosStone;
         }
 
+    }
+
+    /**
+     * The result of an entry without or with sneaking, null if it has none. Entries registered through the API or
+     * MineTweaker without a sneak result hold an array of length one, so the second slot cannot be read blindly.
+     */
+    private static MetaBlock resultOf(Entry<MetaBlock, MetaBlock[]> entry, boolean sneak) {
+        MetaBlock[] results = entry.getValue();
+        int index = sneak ? 1 : 0;
+        if (entry.getKey() == null || results == null || index >= results.length) {
+            return null;
+        }
+        return results[index];
+    }
+
+    private void addRecipe(Entry<MetaBlock, MetaBlock[]> entry, boolean sneak) {
+        MetaBlock output = resultOf(entry, sneak);
+        if (output != null) {
+            arecipes.add(new CachedTransmutationRecipe(entry.getKey(), output, sneak));
+        }
+    }
+
+    private static boolean matches(MetaBlock block, ItemStack stack) {
+        return block != null && NEIServerUtils.areStacksSameTypeCrafting(block.toItemStack(), stack);
     }
 
     @Override
     public void loadCraftingRecipes(String outputId, Object... results) {
         if (outputId.equals(id) && getClass() == NEIWorldTransmuteHandler.class) {
             for (Entry<MetaBlock, MetaBlock[]> entry : WorldTransmutations.MAP.entrySet()) {
-                if (entry != null) {
-                    if (entry.getValue()[0] != null) arecipes.add(new CachedTransmutationRecipe(entry.getKey(), false));
-                    if (entry.getValue()[1] != null) arecipes.add(new CachedTransmutationRecipe(entry.getKey(), true));
-                }
+                addRecipe(entry, false);
+                addRecipe(entry, true);
             }
         } else {
             super.loadCraftingRecipes(outputId, results);
@@ -82,12 +103,10 @@ public class NEIWorldTransmuteHandler extends TemplateRecipeHandler {
     @Override
     public void loadCraftingRecipes(ItemStack result) {
         for (Entry<MetaBlock, MetaBlock[]> entry : WorldTransmutations.MAP.entrySet()) {
-            if (NEIServerUtils.areStacksSameTypeCrafting(entry.getValue()[0].toItemStack(), result)) {
-                if (entry != null && entry.getValue() != null)
-                    arecipes.add(new CachedTransmutationRecipe(entry.getKey(), false));
-            } else if (NEIServerUtils.areStacksSameTypeCrafting(entry.getValue()[1].toItemStack(), result)) {
-                if (entry != null && entry.getValue() != null)
-                    arecipes.add(new CachedTransmutationRecipe(entry.getKey(), true));
+            if (matches(resultOf(entry, false), result)) {
+                addRecipe(entry, false);
+            } else if (matches(resultOf(entry, true), result)) {
+                addRecipe(entry, true);
             }
         }
     }
@@ -95,14 +114,9 @@ public class NEIWorldTransmuteHandler extends TemplateRecipeHandler {
     @Override
     public void loadUsageRecipes(ItemStack ingredient) {
         for (Entry<MetaBlock, MetaBlock[]> entry : WorldTransmutations.MAP.entrySet()) {
-            if (NEIServerUtils.areStacksSameTypeCrafting(
-                entry.getKey()
-                    .toItemStack(),
-                ingredient)) {
-                if (entry != null) {
-                    if (entry.getValue()[0] != null) arecipes.add(new CachedTransmutationRecipe(entry.getKey(), false));
-                    if (entry.getValue()[1] != null) arecipes.add(new CachedTransmutationRecipe(entry.getKey(), true));
-                }
+            if (matches(entry.getKey(), ingredient)) {
+                addRecipe(entry, false);
+                addRecipe(entry, true);
             }
         }
     }

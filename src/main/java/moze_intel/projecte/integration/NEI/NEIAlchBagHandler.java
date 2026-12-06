@@ -83,16 +83,22 @@ public class NEIAlchBagHandler extends ShapedRecipeHandler {
         if (outputId.equals("crafting") && getClass() == NEIAlchBagHandler.class) {
             List<IRecipe> allrecipes = CraftingManager.getInstance()
                 .getRecipeList();
+            // Every recipe that gives a white bag is shown as a single one taking any bag. Unlike the lookups below,
+            // listing everything must go on after it: the dye recipes are spread between the white ones.
+            boolean whiteBagShown = false;
             for (IRecipe irecipe : allrecipes) {
                 if (irecipe instanceof RecipeAlchemyBag) {
                     List<ItemStack> ingList = new ArrayList<>();
 
                     if (irecipe.getRecipeOutput()
                         .getItemDamage() == 0) {
+                        if (whiteBagShown) {
+                            continue;
+                        }
+                        whiteBagShown = true;
                         ingList.add(new ItemStack(ObjHandler.alchBag, 1, OreDictionary.WILDCARD_VALUE));
                         ingList.add(((RecipeAlchemyBag) irecipe).getRecipeInputDye());
                         arecipes.add(new CachedAlchBagRecipe(ingList, irecipe.getRecipeOutput()));
-                        return;
                     } else {
                         ingList.add(((RecipeAlchemyBag) irecipe).getRecipeInputBag());
                         ingList.add(((RecipeAlchemyBag) irecipe).getRecipeInputDye());
@@ -110,8 +116,9 @@ public class NEIAlchBagHandler extends ShapedRecipeHandler {
         List<IRecipe> allrecipes = CraftingManager.getInstance()
             .getRecipeList();
         for (IRecipe irecipe : allrecipes) {
-            if (NEIServerUtils.areStacksSameTypeCrafting(irecipe.getRecipeOutput(), result)) {
-                if (irecipe instanceof RecipeAlchemyBag) {
+            // Nearly every recipe fails the type check, so it goes before the stack comparison
+            if (irecipe instanceof RecipeAlchemyBag) {
+                if (NEIServerUtils.areStacksSameTypeCrafting(irecipe.getRecipeOutput(), result)) {
                     List<ItemStack> ingList = new ArrayList<>();
 
                     if (irecipe.getRecipeOutput()
