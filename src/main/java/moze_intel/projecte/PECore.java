@@ -183,6 +183,7 @@ public class PECore {
         PELogger.logDebug("Cleared player check-lists: server stopping.");
 
         EMCMapper.clearMaps();
+        PacketHandler.clearEmcPacketCache();
         PELogger.logInfo("Completed server-stop actions.");
     }
 
