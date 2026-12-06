@@ -22,6 +22,7 @@ import moze_intel.projecte.PECore;
 import moze_intel.projecte.api.item.IExtraFunction;
 import moze_intel.projecte.utils.Constants;
 import moze_intel.projecte.utils.EMCHelper;
+import moze_intel.projecte.utils.EmcLedger;
 import moze_intel.projecte.utils.PlayerHelper;
 
 public class MercurialEye extends ItemMode implements IExtraFunction {
@@ -59,7 +60,6 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
 
             int newMeta = inventory[1].getItemDamage();
 
-            double kleinEmc = ItemPE.getEmc(inventory[0]);
             long reqEmc = EMCHelper.getEmcValue(inventory[1]);
 
             byte charge = getCharge(stack);
@@ -127,40 +127,38 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
             if (NORMAL_MODE == mode) box = box.offset(dX, dY, dZ);
 
             if (box != null) {
-                for (int x = (int) box.minX; x <= (int) box.maxX; x++) {
-                    for (int y = (int) box.minY; y <= (int) box.maxY; y++) {
-                        for (int z = (int) box.minZ; z <= (int) box.maxZ; z++) {
-                            Block oldBlock = world.getBlock(x, y, z);
-                            int oldMeta = oldBlock.getDamageValue(world, x, y, z);
+                // The Klein Star lives in the NBT of the eye: read its EMC once, keep count while blocks are placed
+                // and write it back once, also when placing fails with an exception midway. The ledger is the only
+                // count, so what the eye thinks the star can pay for is always what the star really holds.
+                NBTTagCompound kleinSlot = getKleinSlot(stack);
+                NBTTagCompound kleinTag = kleinSlot == null ? null : kleinSlot.getCompoundTag("tag");
+                EmcLedger ledger = new EmcLedger(kleinTag == null ? 0 : kleinTag.getDouble("StoredEMC"));
+                ItemStack kleinStar = null;
 
-                            if (mode == NORMAL_MODE && oldBlock == Blocks.air) {
-                                if (kleinEmc < reqEmc) break;
-                                if (PlayerHelper
-                                    .checkedPlaceBlock(((EntityPlayerMP) player), x, y, z, newBlock, newMeta)) {
-                                    removeKleinEMC(stack, reqEmc);
-                                    kleinEmc -= reqEmc;
-                                }
-                            } else if (mode == TRANSMUTATION_MODE) {
-                                if ((oldBlock == newBlock && oldMeta == newMeta) || oldBlock == Blocks.air
-                                    || world.getTileEntity(x, y, z) != null
-                                    || !EMCHelper.doesItemHaveEmc(new ItemStack(oldBlock, 1, oldMeta))) {
-                                    continue;
-                                }
+                try {
+                    placing: for (int x = (int) box.minX; x <= (int) box.maxX; x++) {
+                        for (int y = (int) box.minY; y <= (int) box.maxY; y++) {
+                            for (int z = (int) box.minZ; z <= (int) box.maxZ; z++) {
+                                Block oldBlock = world.getBlock(x, y, z);
+                                int oldMeta = oldBlock.getDamageValue(world, x, y, z);
 
-                                long emc = EMCHelper.getEmcValue(new ItemStack(oldBlock, 1, oldMeta));
-
-                                if (emc > reqEmc) {
+                                if (mode == NORMAL_MODE && oldBlock == Blocks.air) {
+                                    // Nothing refills the star in this mode: no later position can be paid either
+                                    if (!ledger.canPay(reqEmc)) break placing;
                                     if (PlayerHelper
-                                        .checkedReplaceBlock(((EntityPlayerMP) player), x, y, z, newBlock, newMeta)) {
-                                        long difference = emc - reqEmc;
-                                        kleinEmc += MathHelper
-                                            .clamp_double(kleinEmc, 0, EMCHelper.getKleinStarMaxEmc(inventory[0]));
-                                        addKleinEMC(stack, difference);
+                                        .checkedPlaceBlock(((EntityPlayerMP) player), x, y, z, newBlock, newMeta)) {
+                                        ledger.remove(reqEmc);
                                     }
-                                } else if (emc < reqEmc) {
-                                    long difference = reqEmc - emc;
+                                } else if (mode == TRANSMUTATION_MODE) {
+                                    if ((oldBlock == newBlock && oldMeta == newMeta) || oldBlock == Blocks.air
+                                        || world.getTileEntity(x, y, z) != null
+                                        || !EMCHelper.doesItemHaveEmc(new ItemStack(oldBlock, 1, oldMeta))) {
+                                        continue;
+                                    }
 
-                                    if (kleinEmc >= difference) {
+                                    long emc = EMCHelper.getEmcValue(new ItemStack(oldBlock, 1, oldMeta));
+
+                                    if (emc > reqEmc) {
                                         if (PlayerHelper.checkedReplaceBlock(
                                             ((EntityPlayerMP) player),
                                             x,
@@ -168,18 +166,43 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
                                             z,
                                             newBlock,
                                             newMeta)) {
-                                            kleinEmc -= difference;
-                                            removeKleinEMC(stack, difference);
+                                            long difference = emc - reqEmc;
+                                            if (kleinSlot != null) {
+                                                if (kleinStar == null) {
+                                                    kleinStar = ItemStack.loadItemStackFromNBT(kleinSlot);
+                                                }
+
+                                                ledger.add(difference, EMCHelper.getKleinStarMaxEmc(kleinStar));
+                                            }
                                         }
+                                    } else if (emc < reqEmc) {
+                                        long difference = reqEmc - emc;
+
+                                        if (ledger.canPay(difference)) {
+                                            if (PlayerHelper.checkedReplaceBlock(
+                                                ((EntityPlayerMP) player),
+                                                x,
+                                                y,
+                                                z,
+                                                newBlock,
+                                                newMeta)) {
+                                                ledger.remove(difference);
+                                            }
+                                        }
+                                    } else {
+                                        PlayerHelper
+                                            .checkedReplaceBlock(((EntityPlayerMP) player), x, y, z, newBlock, newMeta);
                                     }
-                                } else {
-                                    PlayerHelper
-                                        .checkedReplaceBlock(((EntityPlayerMP) player), x, y, z, newBlock, newMeta);
                                 }
                             }
                         }
                     }
+                } finally {
+                    if (kleinTag != null && ledger.hasChanged()) {
+                        kleinTag.setDouble("StoredEMC", ledger.getStored());
+                    }
                 }
+
                 player.worldObj.playSoundAtEntity(
                     player,
                     "projecte:item.pepower",
@@ -191,38 +214,21 @@ public class MercurialEye extends ItemMode implements IExtraFunction {
         return stack;
     }
 
-    private void addKleinEMC(ItemStack eye, long amount) {
+    /**
+     * The NBT of the first item in the Klein Star slot of the eye, or null if the slot is empty.
+     */
+    private NBTTagCompound getKleinSlot(ItemStack eye) {
         NBTTagList list = eye.stackTagCompound.getTagList("Items", NBT.TAG_COMPOUND);
 
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound nbt = list.getCompoundTagAt(i);
 
             if (nbt.getByte("Slot") == 0) {
-                ItemStack kleinStar = ItemStack.loadItemStackFromNBT(nbt);
-
-                NBTTagCompound tag = nbt.getCompoundTag("tag");
-
-                double newEmc = MathHelper
-                    .clamp_double(tag.getDouble("StoredEMC") + amount, 0, EMCHelper.getKleinStarMaxEmc(kleinStar));
-
-                tag.setDouble("StoredEMC", newEmc);
-                break;
+                return nbt;
             }
         }
-    }
 
-    private void removeKleinEMC(ItemStack eye, long amount) {
-        NBTTagList list = eye.stackTagCompound.getTagList("Items", NBT.TAG_COMPOUND);
-
-        for (int i = 0; i < list.tagCount(); i++) {
-            NBTTagCompound nbt = list.getCompoundTagAt(i);
-
-            if (nbt.getByte("Slot") == 0) {
-                NBTTagCompound tag = nbt.getCompoundTag("tag");
-                tag.setDouble("StoredEMC", tag.getDouble("StoredEMC") - amount);
-                break;
-            }
-        }
+        return null;
     }
 
     private ItemStack[] getInventory(ItemStack eye) {

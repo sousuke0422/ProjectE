@@ -1,5 +1,6 @@
 package moze_intel.projecte.gameObjs.items;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.nbt.NBTTagCompound;
@@ -29,6 +31,7 @@ import moze_intel.projecte.utils.Comparators;
 import moze_intel.projecte.utils.Coordinates;
 import moze_intel.projecte.utils.EMCHelper;
 import moze_intel.projecte.utils.ItemHelper;
+import moze_intel.projecte.utils.MetaMemo;
 import moze_intel.projecte.utils.PlayerHelper;
 import moze_intel.projecte.utils.WorldHelper;
 
@@ -67,6 +70,7 @@ public class DiviningRodLow extends ItemPE implements IModeChanger {
             List<Long> emcValues = Lists.newArrayList();
             long totalEmc = 0;
             int numBlocks = 0;
+            MetaMemo<Item, long[]> smeltedEmc = new MetaMemo<>();
 
             byte mode = getMode(stack);
             int depth = getDepthFromMode(mode);
@@ -91,25 +95,21 @@ public class DiviningRodLow extends ItemPE implements IModeChanger {
                     long blockEmc = EMCHelper.getEmcValue(blockStack);
 
                     if (blockEmc == 0) {
-                        Map<ItemStack, ItemStack> map = FurnaceRecipes.smelting()
-                            .getSmeltingList();
+                        // The furnace recipes that match only depend on the item and damage of the drop, so the
+                        // whole recipe list is walked once per kind of drop instead of once per block.
+                        Item dropItem = blockStack.getItem();
+                        long[] smeltedValues = dropItem == null ? getSmeltedEmcValues(blockStack)
+                            : smeltedEmc.get(
+                                dropItem,
+                                blockStack.getItemDamage(),
+                                (item, damage) -> getSmeltedEmcValues(blockStack));
 
-                        for (Entry<ItemStack, ItemStack> entry : map.entrySet()) {
-                            if (entry == null || entry.getKey() == null) {
-                                continue;
+                        for (long currentValue : smeltedValues) {
+                            if (!emcValues.contains(currentValue)) {
+                                emcValues.add(currentValue);
                             }
 
-                            if (ItemHelper.areItemStacksEqualIgnoreNBT(entry.getKey(), blockStack)) {
-                                long currentValue = EMCHelper.getEmcValue(entry.getValue());
-
-                                if (currentValue != 0) {
-                                    if (!emcValues.contains(currentValue)) {
-                                        emcValues.add(currentValue);
-                                    }
-
-                                    totalEmc += currentValue;
-                                }
-                            }
+                            totalEmc += currentValue;
                         }
                     } else {
                         if (!emcValues.contains(blockEmc)) {
@@ -154,6 +154,36 @@ public class DiviningRodLow extends ItemPE implements IModeChanger {
 
         return stack;
 
+    }
+
+    /**
+     * The non-zero EMC values of everything the given drop smelts into, in furnace recipe order.
+     */
+    private static long[] getSmeltedEmcValues(ItemStack blockStack) {
+        Map<ItemStack, ItemStack> map = FurnaceRecipes.smelting()
+            .getSmeltingList();
+        long[] values = new long[2];
+        int count = 0;
+
+        for (Entry<ItemStack, ItemStack> entry : map.entrySet()) {
+            if (entry == null || entry.getKey() == null) {
+                continue;
+            }
+
+            if (ItemHelper.areItemStacksEqualIgnoreNBT(entry.getKey(), blockStack)) {
+                long currentValue = EMCHelper.getEmcValue(entry.getValue());
+
+                if (currentValue != 0) {
+                    if (count == values.length) {
+                        values = Arrays.copyOf(values, count * 2);
+                    }
+
+                    values[count++] = currentValue;
+                }
+            }
+        }
+
+        return count == values.length ? values : Arrays.copyOf(values, count);
     }
 
     /**
