@@ -74,20 +74,26 @@ public class GemEternalDensity extends ItemPE implements IAlchBagItem, IAlchChes
 
         boolean hasChanged = false;
         boolean isWhitelist = isWhitelistMode(gem);
-        List<ItemStack> whitelist = getWhitelist(gem);
+        // Read from NBT only once a stack actually has to be checked against it
+        List<ItemStack> whitelist = null;
 
         ItemStack target = getTarget(gem);
+        long value = EMCHelper.getEmcValue(target);
 
         for (int i = 0; i < inv.length; i++) {
             ItemStack s = inv[i];
 
             if (s == null || !EMCHelper.doesItemHaveEmc(s)
                 || s.getMaxStackSize() == 1
-                || EMCHelper.getEmcValue(s) >= EMCHelper.getEmcValue(target)) {
+                || EMCHelper.getEmcValue(s) >= value) {
                 continue;
             }
 
-            if ((isWhitelist && listContains(whitelist, s)) || (!isWhitelist && !listContains(whitelist, s))) {
+            if (whitelist == null) {
+                whitelist = getWhitelist(gem);
+            }
+
+            if (isWhitelist == listContains(whitelist, s)) {
                 ItemStack copy = s.copy();
                 copy.stackSize = s.stackSize == 1 ? 1 : s.stackSize / 2;
 
@@ -105,8 +111,6 @@ public class GemEternalDensity extends ItemPE implements IAlchBagItem, IAlchChes
             }
         }
 
-        long value = EMCHelper.getEmcValue(target);
-
         if (!EMCHelper.doesItemHaveEmc(target)) {
             return hasChanged;
         }
@@ -115,7 +119,8 @@ public class GemEternalDensity extends ItemPE implements IAlchBagItem, IAlchChes
             ItemStack remain = ItemHelper.pushStackInInv(inv, ItemStack.copyItemStack(target));
 
             if (remain != null) {
-                return false;
+                // Out of room. Stacks consumed or targets placed before this point still count as a change.
+                return hasChanged;
             }
 
             ItemPE.removeEmc(gem, value);
@@ -365,8 +370,9 @@ public class GemEternalDensity extends ItemPE implements IAlchBagItem, IAlchChes
     public void updateInAlchChest(World world, int x, int y, int z, ItemStack stack) {
         if (!world.isRemote && stack.getItemDamage() == 1) {
             AlchChestTile tile = ((AlchChestTile) world.getTileEntity(x, y, z));
-            condense(stack, tile.getBackingInventoryArray());
-            tile.markDirty();
+            if (condense(stack, tile.getBackingInventoryArray())) {
+                tile.markDirty();
+            }
         }
     }
 

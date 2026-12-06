@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
@@ -18,6 +19,7 @@ import moze_intel.projecte.api.item.IAlchBagItem;
 import moze_intel.projecte.api.item.IAlchChestItem;
 import moze_intel.projecte.api.item.IExtraFunction;
 import moze_intel.projecte.api.item.IPedestalItem;
+import moze_intel.projecte.config.ProjectEConfig;
 import moze_intel.projecte.gameObjs.ObjHandler;
 import moze_intel.projecte.gameObjs.items.GemEternalDensity;
 import moze_intel.projecte.utils.PlayerHelper;
@@ -37,16 +39,27 @@ public class VoidRing extends GemEternalDensity implements IPedestalItem, IExtra
     public void onUpdate(ItemStack stack, World world, Entity entity, int slot, boolean isHeld) {
         super.onUpdate(stack, world, entity, slot, isHeld);
         ObjHandler.blackHole.onUpdate(stack, world, entity, slot, isHeld);
-        if (!stack.getTagCompound()
-            .hasKey("teleportCooldown")) {
-            stack.getTagCompound()
-                .setByte("teleportCooldown", ((byte) 10));
+
+        boolean stopAtZero = ProjectEConfig.voidRingCooldownStopsAtZero;
+
+        if (stopAtZero && world.isRemote) {
+            // Only the server reads the cooldown (the teleport runs from a key press packet)
+            return;
         }
-        stack.getTagCompound()
-            .setByte(
-                "teleportCooldown",
-                ((byte) (stack.getTagCompound()
-                    .getByte("teleportCooldown") - 1)));
+
+        NBTTagCompound tag = stack.getTagCompound();
+
+        if (!tag.hasKey("teleportCooldown")) {
+            tag.setByte("teleportCooldown", VoidRingCooldown.AFTER_TELEPORT);
+        }
+
+        byte cooldown = tag.getByte("teleportCooldown");
+        byte next = VoidRingCooldown.afterTick(cooldown, stopAtZero);
+
+        // Writing the tag makes the container resend the stack, so leave it alone once the cooldown has run out
+        if (next != cooldown) {
+            tag.setByte("teleportCooldown", next);
+        }
     }
 
     @Override
@@ -74,8 +87,9 @@ public class VoidRing extends GemEternalDensity implements IPedestalItem, IExtra
 
     @Override
     public void doExtraFunction(ItemStack stack, EntityPlayer player) {
-        if (stack.getTagCompound()
-            .getByte("teleportCooldown") > 0) {
+        if (VoidRingCooldown.blocksTeleport(
+            stack.getTagCompound()
+                .getByte("teleportCooldown"))) {
             return;
         }
 
@@ -95,7 +109,7 @@ public class VoidRing extends GemEternalDensity implements IPedestalItem, IExtra
             player.worldObj.playSoundAtEntity(player, "mob.endermen.portal", 1.0F, 1.0F);
             player.fallDistance = 0.0F;
             stack.getTagCompound()
-                .setByte("teleportCooldown", ((byte) 10));
+                .setByte("teleportCooldown", VoidRingCooldown.AFTER_TELEPORT);
         }
     }
 

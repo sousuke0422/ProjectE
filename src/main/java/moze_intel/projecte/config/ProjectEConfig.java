@@ -51,6 +51,7 @@ public final class ProjectEConfig {
     public static boolean disableAllRadiusMining;
     public static int gemChestCooldown;
     public static int arcanaFireRowCooldown = 20;
+    public static boolean voidRingCooldownStopsAtZero = true;
 
     public static double covalenceLoss;
 
@@ -298,6 +299,11 @@ public final class ProjectEConfig {
                 "items",
                 false,
                 "If set to true, disables all radius-based mining functionaliy (right click of tools)");
+            voidRingCooldownStopsAtZero = config.getBoolean(
+                "voidRingCooldownStopsAtZero",
+                "items",
+                true,
+                "The Void Ring's teleport cooldown stops once it has run out. Set to false for the old behaviour, where the cooldown keeps counting, wraps around and blocks the teleport for about 6 seconds out of every 13.");
             PELogger.logInfo("Loaded configuration file.");
         } catch (Exception e) {
             PELogger.logFatal("Caught exception while loading config file!");
