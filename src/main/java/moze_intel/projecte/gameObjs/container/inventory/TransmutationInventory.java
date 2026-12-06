@@ -1,8 +1,6 @@
 package moze_intel.projecte.gameObjs.container.inventory;
 
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -17,7 +15,6 @@ import moze_intel.projecte.emc.FuelMapper;
 import moze_intel.projecte.gameObjs.ObjHandler;
 import moze_intel.projecte.handlers.EmcSyncThrottler;
 import moze_intel.projecte.playerData.Transmutation;
-import moze_intel.projecte.utils.Comparators;
 import moze_intel.projecte.utils.Constants;
 import moze_intel.projecte.utils.EMCHelper;
 import moze_intel.projecte.utils.ItemHelper;
@@ -37,6 +34,8 @@ public class TransmutationInventory implements IInventory {
     public String filter = "";
     public int searchpage = 0;
     public List<ItemStack> knowledge = Lists.newArrayList();
+    /** The EMC the output slots were last filled for, NaN if they never were. */
+    private double outputsEmc = Double.NaN;
 
     public TransmutationInventory(EntityPlayer player) {
         this.player = player;
@@ -113,12 +112,24 @@ public class TransmutationInventory implements IInventory {
         updateOutputs(false);
     }
 
-    @SuppressWarnings("unchecked")
+    /**
+     * Client side: takes over the EMC the server sent. The server repeats the value while the table is open, so the
+     * output slots are only filled again if they were not filled for exactly this EMC yet.
+     */
+    public void setEmcFromSync(double emc) {
+        if (this.emc == emc && outputsEmc == emc) {
+            return;
+        }
+
+        this.emc = emc;
+        updateOutputs(true);
+    }
+
     public void updateOutputs(boolean async) {
         if (!this.player.worldObj.isRemote) {
             return;
         }
-        knowledge = Lists.newArrayList(Transmutation.getKnowledge(player));
+        outputsEmc = this.emc;
 
         for (int i : MATTER_INDEXES) {
             inventory[i] = null;
@@ -128,14 +139,24 @@ public class TransmutationInventory implements IInventory {
             inventory[i] = null;
         }
 
-        ItemStack lockCopy = null;
+        // Look up the EMC of every known item once, for both the sorting and the filtering below.
+        ItemStack[] sorted = Transmutation.getKnowledge(player)
+            .toArray(new ItemStack[0]);
+        long[] sortedEmc = new long[sorted.length];
+        for (int i = 0; i < sorted.length; i++) {
+            sortedEmc[i] = EMCHelper.getEmcValue(sorted[i]);
+        }
+        TransmutationOutputs.sortByEmcDescending(sorted, sortedEmc);
 
-        Collections.sort(knowledge, Comparators.ITEMSTACK_EMC_DESCENDING);
-        ItemSearchHelper searchHelper = ItemSearchHelper.create(filter);
+        final ItemSearchHelper searchHelper = ItemSearchHelper.create(filter);
+        final ItemStack lockCopy;
+        TransmutationOutputs.Filter<ItemStack> outputFilter;
+
         if (inventory[LOCK_INDEX] != null) {
-            long reqEmc = EMCHelper.getEmcValue(inventory[LOCK_INDEX]);
+            final long reqEmc = EMCHelper.getEmcValue(inventory[LOCK_INDEX]);
 
             if (this.emc < reqEmc) {
+                knowledge = Lists.newArrayList(sorted);
                 return;
             }
 
@@ -145,87 +166,67 @@ public class TransmutationInventory implements IInventory {
                 lockCopy.setTagCompound(new NBTTagCompound());
             }
 
-            Iterator<ItemStack> iter = knowledge.iterator();
-            int pagecounter = 0;
+            outputFilter = new TransmutationOutputs.Filter<ItemStack>() {
 
-            while (iter.hasNext()) {
-                ItemStack stack = iter.next();
-
-                if (EMCHelper.getEmcValue(stack) > reqEmc) {
-                    iter.remove();
-                    continue;
+                @Override
+                public boolean accepts(ItemStack stack, long stackEmc) {
+                    return stackEmc <= reqEmc && !ItemHelper.basicAreStacksEqual(lockCopy, stack)
+                        && searchHelper.doesItemMatchFilter(stack);
                 }
-
-                if (ItemHelper.basicAreStacksEqual(lockCopy, stack)) {
-                    iter.remove();
-                    continue;
-                }
-
-                if (!searchHelper.doesItemMatchFilter(stack)) {
-                    iter.remove();
-                    continue;
-                }
-
-                if (pagecounter < (searchpage * 12)) {
-                    pagecounter++;
-                    iter.remove();
-                    continue;
-                }
-            }
+            };
         } else {
-            Iterator<ItemStack> iter = knowledge.iterator();
-            int pagecounter = 0;
+            lockCopy = null;
+            final double availableEmc = this.emc;
 
-            while (iter.hasNext()) {
-                ItemStack stack = iter.next();
+            outputFilter = new TransmutationOutputs.Filter<ItemStack>() {
 
-                if (emc < EMCHelper.getEmcValue(stack)) {
-                    iter.remove();
-                    continue;
+                @Override
+                public boolean accepts(ItemStack stack, long stackEmc) {
+                    return !(availableEmc < stackEmc) && searchHelper.doesItemMatchFilter(stack);
                 }
-
-                if (!searchHelper.doesItemMatchFilter(stack)) {
-                    iter.remove();
-                    continue;
-                }
-
-                if (pagecounter < (searchpage * 12)) {
-                    pagecounter++;
-                    iter.remove();
-                    continue;
-                }
-            }
+            };
         }
 
+        ItemStack[] matter = new ItemStack[MATTER_INDEXES.length];
+        ItemStack[] fuel = new ItemStack[FUEL_INDEXES.length];
         int matterCounter = 0;
         int fuelCounter = 0;
 
         if (lockCopy != null) {
             if (FuelMapper.isStackFuel(lockCopy)) {
-                inventory[FUEL_INDEXES[0]] = lockCopy;
-                fuelCounter++;
+                fuel[fuelCounter++] = lockCopy;
             } else {
-                inventory[MATTER_INDEXES[0]] = lockCopy;
-                matterCounter++;
+                matter[matterCounter++] = lockCopy;
             }
         }
 
-        for (ItemStack stack : knowledge) {
-            if (FuelMapper.isStackFuel(stack)) {
-                if (fuelCounter < 4) {
-                    inventory[FUEL_INDEXES[fuelCounter]] = stack;
+        knowledge = TransmutationOutputs.fill(
+            sorted,
+            sortedEmc,
+            outputFilter,
+            FUEL_CHECK,
+            searchpage * 12,
+            matter,
+            matterCounter,
+            fuel,
+            fuelCounter);
 
-                    fuelCounter++;
-                }
-            } else {
-                if (matterCounter < 12) {
-                    inventory[MATTER_INDEXES[matterCounter]] = stack;
+        for (int i = 0; i < matter.length; i++) {
+            inventory[MATTER_INDEXES[i]] = matter[i];
+        }
 
-                    matterCounter++;
-                }
-            }
+        for (int i = 0; i < fuel.length; i++) {
+            inventory[FUEL_INDEXES[i]] = fuel[i];
         }
     }
+
+    private static final TransmutationOutputs.FuelCheck<ItemStack> FUEL_CHECK = new TransmutationOutputs.FuelCheck<ItemStack>() {
+
+        @Override
+        public boolean isFuel(ItemStack stack) {
+            return FuelMapper.isStackFuel(stack);
+        }
+    };
 
     public void writeIntoOutputSlot(int slot, ItemStack item) {
 

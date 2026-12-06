@@ -40,8 +40,38 @@ public class GUITransmutation extends GuiContainer {
     /** パケット同期用：EMCを更新して表示を再計算する */
     public void setEmcFromSync(double emc) {
         this.displayEmc = emc;
-        this.inv.emc = emc;
-        this.inv.updateOutputs(true);
+        this.inv.setEmcFromSync(emc);
+    }
+
+    /**
+     * Fills the output slots of the open transmutation table again, if there is one. For changes the outputs depend
+     * on that reach the client while the table is open.
+     *
+     * @param alreadyUpdated An inventory that needs no update anymore, or null.
+     */
+    public static void refreshOpenOutputs(TransmutationInventory alreadyUpdated) {
+        Minecraft mc = Minecraft.getMinecraft();
+        TransmutationInventory guiInv = null;
+
+        // The GUI on screen (in SP it can differ from openContainer)
+        if (mc.currentScreen instanceof GUITransmutation) {
+            guiInv = ((GUITransmutation) mc.currentScreen).inv;
+            if (guiInv != alreadyUpdated) {
+                guiInv.updateOutputs(true);
+            }
+        }
+
+        if (mc.thePlayer != null && mc.thePlayer.openContainer instanceof TransmutationContainer) {
+            TransmutationInventory containerInv = ((TransmutationContainer) mc.thePlayer.openContainer).transmutationInventory;
+            if (containerInv != alreadyUpdated && containerInv != guiInv) {
+                containerInv.updateOutputs(true);
+            }
+        }
+    }
+
+    /** @return The inventory this GUI shows and {@link #setEmcFromSync} updates. */
+    public TransmutationInventory getTransmutationInventory() {
+        return inv;
     }
 
     @Override

@@ -1,7 +1,6 @@
 package moze_intel.projecte.utils;
 
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 import net.minecraft.block.Block;
@@ -77,14 +76,15 @@ public final class ItemHelper {
      * Compacts and sorts list of items, without regard for stack sizes
      */
     public static void compactItemListNoStacksize(List<ItemStack> list) {
-        for (int i = 0; i < list.size(); i++) {
-            ItemStack s = list.get(i);
-            for (int j = i + 1; j < list.size(); j++) {
-                ItemStack s1 = list.get(j);
-                if (areItemStacksEqual(s, s1)) {
-                    s.stackSize += s1.stackSize;
-                    s1.stackSize = 0;
-                }
+        // Every stack is merged into the first stack equal to it (see areItemStacksEqual). Stacks are grouped by
+        // item and damage first, so a stack is only compared with the few that can be equal.
+        int[] firsts = FirstOccurrences.find(list, STACK_IDENTITY);
+        for (int i = 0; i < firsts.length; i++) {
+            if (firsts[i] != i) {
+                ItemStack s = list.get(firsts[i]);
+                ItemStack s1 = list.get(i);
+                s.stackSize += s1.stackSize;
+                s1.stackSize = 0;
             }
         }
 
@@ -423,12 +423,58 @@ public final class ItemHelper {
     }
 
     public static void trimItemList(List<ItemStack> list) {
-        Iterator<ItemStack> iter = list.iterator();
-        while (iter.hasNext()) {
-            ItemStack s = iter.next();
-            if (s.stackSize <= 0) {
-                iter.remove();
+        // Collect what stays instead of removing one by one, which is slow in the middle of a long list.
+        List<ItemStack> kept = Lists.newArrayListWithCapacity(list.size());
+        for (ItemStack s : list) {
+            if (s.stackSize > 0) {
+                kept.add(s);
             }
+        }
+
+        if (kept.size() != list.size()) {
+            list.clear();
+            list.addAll(kept);
+        }
+    }
+
+    /**
+     * The identity of {@link #areItemStacksEqual} for {@link FirstOccurrences}.
+     */
+    private static final FirstOccurrences.Identity<ItemStack> STACK_IDENTITY = new FirstOccurrences.Identity<ItemStack>() {
+
+        @Override
+        public Object keyOf(ItemStack stack) {
+            return new ItemAndDamage(stack.getItem(), stack.getItemDamage());
+        }
+
+        @Override
+        public boolean isSame(ItemStack first, ItemStack other) {
+            return areItemStacksEqual(first, other);
+        }
+    };
+
+    private static final class ItemAndDamage {
+
+        private final Item item;
+        private final int damage;
+
+        ItemAndDamage(Item item, int damage) {
+            this.item = item;
+            this.damage = damage;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (!(obj instanceof ItemAndDamage)) {
+                return false;
+            }
+            ItemAndDamage other = (ItemAndDamage) obj;
+            return item == other.item && damage == other.damage;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(item) * 31 + damage;
         }
     }
 }

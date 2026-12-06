@@ -11,6 +11,7 @@ import io.netty.buffer.ByteBuf;
 import moze_intel.projecte.emc.EMCMapper;
 import moze_intel.projecte.emc.FuelMapper;
 import moze_intel.projecte.emc.SimpleStack;
+import moze_intel.projecte.gameObjs.gui.GUITransmutation;
 import moze_intel.projecte.playerData.Transmutation;
 import moze_intel.projecte.utils.PELogger;
 
@@ -82,11 +83,16 @@ public class SyncEmcPKT implements IMessage {
                 }
             }
 
+            // Every packet changes which items have EMC, also while the map is only partly received.
+            EMCMapper.markChanged();
+
             if (pkt.packetNum == -1) {
                 PELogger.logInfo("Received all packets!");
 
                 Transmutation.cacheFullKnowledge();
                 FuelMapper.loadMap();
+                // What an open transmutation table can show depends on the EMC values
+                GUITransmutation.refreshOpenOutputs(null);
             }
             return null;
         }

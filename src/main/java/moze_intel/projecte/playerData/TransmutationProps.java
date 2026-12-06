@@ -1,6 +1,5 @@
 package moze_intel.projecte.playerData;
 
-import java.util.Iterator;
 import java.util.List;
 
 import net.minecraft.entity.Entity;
@@ -14,6 +13,7 @@ import net.minecraftforge.common.util.Constants;
 
 import com.google.common.collect.Lists;
 
+import moze_intel.projecte.emc.EMCMapper;
 import moze_intel.projecte.utils.EMCHelper;
 import moze_intel.projecte.utils.ItemHelper;
 
@@ -23,6 +23,10 @@ public class TransmutationProps implements IExtendedEntityProperties {
 
     private double transmutationEmc;
     private List<ItemStack> knowledge = Lists.newArrayList();
+    private boolean knowledgeChanged = true;
+    private int prunedKnowledgeSize;
+    private int prunedEmcGeneration;
+    private int prunedEmcSize;
     private ItemStack[] inputLocks = new ItemStack[9];
     public static final String PROP_NAME = "ProjectETransmutation";
 
@@ -55,8 +59,29 @@ public class TransmutationProps implements IExtendedEntityProperties {
     }
 
     protected List<ItemStack> getKnowledge() {
-        pruneStaleKnowledge();
+        if (isStalePruneNeeded()) {
+            pruneStaleKnowledge();
+        }
         return knowledge;
+    }
+
+    /**
+     * Makes the next {@link #getKnowledge()} check every known item for EMC again. Needed after changes to the
+     * knowledge that may have brought in items without EMC.
+     */
+    protected void markKnowledgeChanged() {
+        knowledgeChanged = true;
+    }
+
+    /**
+     * Which items have EMC only changes with the EMC map, so the knowledge has to be scanned again only when the map
+     * or the knowledge itself changed since the last scan. The size checks also catch changes made directly to the
+     * EMC map or to the list handed out by {@link #getKnowledge()}.
+     */
+    private boolean isStalePruneNeeded() {
+        return knowledgeChanged || knowledge.size() != prunedKnowledgeSize
+            || EMCMapper.getGeneration() != prunedEmcGeneration
+            || EMCMapper.emc.size() != prunedEmcSize;
     }
 
     private void pruneDuplicateKnowledge() {
@@ -69,12 +94,31 @@ public class TransmutationProps implements IExtendedEntityProperties {
     }
 
     private void pruneStaleKnowledge() {
-        Iterator<ItemStack> iter = knowledge.iterator();
-        while (iter.hasNext()) {
-            if (!EMCHelper.doesItemHaveEmc(iter.next())) {
-                iter.remove();
+        // Read before scanning, so a change of the EMC map during the scan leads to another scan.
+        int emcGeneration = EMCMapper.getGeneration();
+        int emcSize = EMCMapper.emc.size();
+
+        List<ItemStack> kept = null;
+        for (int i = 0; i < knowledge.size(); i++) {
+            ItemStack stack = knowledge.get(i);
+            if (EMCHelper.doesItemHaveEmc(stack)) {
+                if (kept != null) {
+                    kept.add(stack);
+                }
+            } else if (kept == null) {
+                kept = Lists.newArrayList(knowledge.subList(0, i));
             }
         }
+        if (kept != null) {
+            // Same list instance, callers of getKnowledge() may hold on to it.
+            knowledge.clear();
+            knowledge.addAll(kept);
+        }
+
+        knowledgeChanged = false;
+        prunedKnowledgeSize = knowledge.size();
+        prunedEmcGeneration = emcGeneration;
+        prunedEmcSize = emcSize;
     }
 
     protected NBTTagCompound saveForPacket() {
@@ -105,6 +149,7 @@ public class TransmutationProps implements IExtendedEntityProperties {
                 knowledge.add(item);
             }
         }
+        markKnowledgeChanged();
 
         NBTTagList list2 = compound.getTagList("inputlocks", Constants.NBT.TAG_COMPOUND);
         inputLocks = ItemHelper.copyIndexedNBTToArray(list2, new ItemStack[9]);
@@ -142,6 +187,7 @@ public class TransmutationProps implements IExtendedEntityProperties {
             }
         }
         pruneDuplicateKnowledge();
+        markKnowledgeChanged();
         NBTTagList list2 = properties.getTagList("inputlock", Constants.NBT.TAG_COMPOUND);
         inputLocks = ItemHelper.copyIndexedNBTToArray(list2, new ItemStack[9]);
     }

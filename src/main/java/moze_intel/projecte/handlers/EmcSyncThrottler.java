@@ -1,9 +1,6 @@
 package moze_intel.projecte.handlers;
 
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -14,46 +11,40 @@ import moze_intel.projecte.network.PacketHandler;
 import moze_intel.projecte.network.packets.TransmutationEmcSyncPKT;
 
 /**
- * EMC同期パケットの送信をスロットルする。
- * SP/MP共に最大500ms間隔で送信する。
+ * Throttles the EMC sync packets of the transmutation table: one packet per 500 ms per player (SP and MP), for as long
+ * as the table stays open after its EMC was synced for the first time.
  */
 public final class EmcSyncThrottler {
 
     private static final int THROTTLE_TICKS = 10; // 500ms (20tps)
-    private static final Map<String, PendingSync> PENDING = new HashMap<>();
+    private static final EmcSyncQueue QUEUE = new EmcSyncQueue(THROTTLE_TICKS);
+
+    private static final EmcSyncQueue.Target TARGET = new EmcSyncQueue.Target() {
+
+        @Override
+        public boolean sendToOpenTable(String name, double emc) {
+            EntityPlayerMP player = findPlayer(name);
+            if (player != null && player.openContainer instanceof TransmutationContainer) {
+                PacketHandler.sendTo(new TransmutationEmcSyncPKT(emc), player);
+                return true;
+            }
+            return false;
+        }
+    };
 
     /**
-     * EMC同期を要求する。500ms間隔で送信される（スロットル）。
+     * Requests an EMC sync. The latest requested value is sent every 500 ms (throttle) while the table is open.
      */
     public static void requestSync(EntityPlayerMP player, double emc) {
-        String key = player.getCommandSenderName();
-        PendingSync sync = PENDING.get(key);
-        if (sync == null) {
-            sync = new PendingSync();
-            sync.ticksUntilSend = THROTTLE_TICKS;
-            PENDING.put(key, sync);
-        }
-        sync.emc = emc;
+        QUEUE.request(player.getCommandSenderName(), emc);
     }
 
     /**
-     * サーバーTickごとに呼び出す。500ms間隔でパケットを送信する。
+     * To be called every server tick. Sends the packets whose 500 ms are over.
      */
     public static void tick() {
-        for (Iterator<Map.Entry<String, PendingSync>> it = PENDING.entrySet()
-            .iterator(); it.hasNext();) {
-            Map.Entry<String, PendingSync> entry = it.next();
-            PendingSync sync = entry.getValue();
-            sync.ticksUntilSend--;
-            if (sync.ticksUntilSend <= 0) {
-                EntityPlayerMP player = findPlayer(entry.getKey());
-                if (player != null && player.openContainer instanceof TransmutationContainer) {
-                    PacketHandler.sendTo(new TransmutationEmcSyncPKT(sync.emc), player);
-                    sync.ticksUntilSend = THROTTLE_TICKS; // 次回送信まで500ms
-                } else {
-                    it.remove(); // 錬成盤を閉じた等で削除
-                }
-            }
+        if (QUEUE.pendingCount() > 0) {
+            QUEUE.tick(TARGET);
         }
     }
 
@@ -69,15 +60,9 @@ public final class EmcSyncThrottler {
     }
 
     /**
-     * プレイヤー切断時に呼び出し、保留中の同期をクリアする。
+     * To be called when a player disconnects, forgets everything about that player.
      */
     public static void removePlayer(EntityPlayer player) {
-        PENDING.remove(player.getCommandSenderName());
-    }
-
-    private static class PendingSync {
-
-        double emc;
-        int ticksUntilSend;
+        QUEUE.remove(player.getCommandSenderName());
     }
 }

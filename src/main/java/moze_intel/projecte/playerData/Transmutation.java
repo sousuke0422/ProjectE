@@ -62,6 +62,7 @@ public final class Transmutation {
         if (!hasKnowledgeForStack(stack, player)) {
             data.getKnowledge()
                 .add(stack);
+            data.markKnowledgeChanged();
             if (!player.worldObj.isRemote) {
                 MinecraftForge.EVENT_BUS.post(new PlayerKnowledgeChangeEvent(player));
             }
@@ -114,6 +115,9 @@ public final class Transmutation {
         TransmutationProps.getDataFor(player)
             .getKnowledge()
             .addAll(CACHED_TOME_KNOWLEDGE);
+        // The cache can hold items that lost their EMC in a later remap.
+        TransmutationProps.getDataFor(player)
+            .markKnowledgeChanged();
         if (!player.worldObj.isRemote) {
             MinecraftForge.EVENT_BUS.post(new PlayerKnowledgeChangeEvent(player));
         }
