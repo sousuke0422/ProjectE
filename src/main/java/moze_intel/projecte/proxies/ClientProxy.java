@@ -113,10 +113,16 @@ public class ClientProxy implements IProxy {
     @Override
     public void registerClientOnlyEvents() {
         MinecraftForge.EVENT_BUS.register(new ToolTipEvent());
-        MinecraftForge.EVENT_BUS.register(new TransmutationRenderingEvent());
         FMLCommonHandler.instance()
             .bus()
             .register(new KeyPressEvent());
+
+        // Draws on the Forge bus, counts client ticks on the FML bus
+        TransmutationRenderingEvent tre = new TransmutationRenderingEvent();
+        MinecraftForge.EVENT_BUS.register(tre);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(tre);
 
         PlayerRender pr = new PlayerRender();
         MinecraftForge.EVENT_BUS.register(pr);
