@@ -30,6 +30,7 @@ public class CollectorMK1Tile extends TileEmc implements IInventory, ISidedInven
     private boolean hasFuel;
     private long sunLevelCacheTick = Long.MIN_VALUE;
     private int cachedSunLevel;
+    private InventorySettleTracker sortTracker;
     public double storedFuelEmc;
     public long displayEmc;
     public int displaySunLevel;
@@ -87,7 +88,7 @@ public class CollectorMK1Tile extends TileEmc implements IInventory, ISidedInven
             return;
         }
 
-        sortInventory();
+        sortInventoryIfNeeded();
 
         if (inventory[0] == null) {
             hasChargeableItem = false;
@@ -101,6 +102,36 @@ public class CollectorMK1Tile extends TileEmc implements IInventory, ISidedInven
         }
 
         updateEmc();
+    }
+
+    /**
+     * Sorts unless the last sort moved nothing and the inventory is still as that sort left it. The scan sees every
+     * way a slot can change (the IInventory methods, direct writes, stack sizes changed in place by hoppers and
+     * containers, a reload from NBT) because it looks at the slots themselves instead of relying on being told.
+     */
+    private void sortInventoryIfNeeded() {
+        if (sortTracker == null) {
+            sortTracker = new InventorySettleTracker(inventory.length);
+        }
+
+        scanInventory(sortTracker, inventory);
+        if (!sortTracker.endScanBeforePass()) {
+            return;
+        }
+
+        sortInventory();
+
+        scanInventory(sortTracker, inventory);
+        sortTracker.endScanAfterPass();
+    }
+
+    @Override
+    public void markDirty() {
+        super.markDirty();
+        // Whoever changed a stack's tag in place is expected to call this; a scan cannot see such a change.
+        if (sortTracker != null) {
+            sortTracker.invalidate();
+        }
     }
 
     private void sortInventory() {
@@ -191,6 +222,12 @@ public class CollectorMK1Tile extends TileEmc implements IInventory, ISidedInven
 
             ItemPE.addEmcToStack(inventory[0], toSend);
             this.removeEMC(toSend);
+
+            // The charge lives in the tag, which is rewritten in place. That can only matter to the sort if the
+            // item stacks, as the sort never compares a full stack with anything.
+            if (sortTracker != null && inventory[0].getMaxStackSize() > 1) {
+                sortTracker.invalidate();
+            }
         } else if (hasFuel) {
             ItemStack fuelUpgrade = FuelMapper.getFuelUpgrade(inventory[0]);
             if (fuelUpgrade == null) {
@@ -297,12 +334,13 @@ public class CollectorMK1Tile extends TileEmc implements IInventory, ISidedInven
                 return 0;
             }
         } else {
-            if (FuelMapper.getFuelUpgrade(inventory[0]) == null) {
+            ItemStack fuelUpgrade = FuelMapper.getFuelUpgrade(inventory[0]);
+
+            if (fuelUpgrade == null) {
                 this.setInventorySlotContents(0, null);
                 return 0;
             } else {
-                reqEmc = EMCHelper.getEmcValue(FuelMapper.getFuelUpgrade(inventory[0]))
-                    - EMCHelper.getEmcValue(inventory[0]);
+                reqEmc = EMCHelper.getEmcValue(fuelUpgrade) - EMCHelper.getEmcValue(inventory[0]);
             }
 
         }

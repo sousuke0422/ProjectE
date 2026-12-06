@@ -39,6 +39,8 @@ public final class ProjectEConfig {
     public static boolean timeWatchSkipUnloadedChunks = true;
     public static boolean timeWatchOncePerTick = true;
     public static boolean matterFurnaceEmcBuffer = true;
+    public static boolean matterFurnacePullIntoLastInputSlot = true;
+    public static boolean matterFurnacePullOnlySmeltable = true;
     public static boolean interdictionMode;
     public static boolean pickaxeAoeVeinMining;
     public static boolean harvBandGrass;
@@ -277,6 +279,16 @@ public final class ProjectEConfig {
                 "effects",
                 true,
                 "Raise Dark/Red Matter Furnace internal EMC capacity from 64 to 1024 and accept EMC up to that capacity so tick acceleration does not starve the furnace. Set to false for the old behaviour (capacity 64, accepting only up to one smelting tick of 1.6 EMC).");
+            matterFurnacePullIntoLastInputSlot = config.getBoolean(
+                "matterFurnacePullIntoLastInputSlot",
+                "effects",
+                true,
+                "Dark/Red Matter Furnaces fill their whole input storage when pulling from the inventory above. Set to false for the old behaviour, where the last input slot was never filled by pulling.");
+            matterFurnacePullOnlySmeltable = config.getBoolean(
+                "matterFurnacePullOnlySmeltable",
+                "effects",
+                true,
+                "Dark/Red Matter Furnaces pull only fuel and smeltable items from a sided inventory above, as they already do from a plain one. Set to false for the old behaviour, where anything a sided inventory lets out is pulled into the input storage.");
             interdictionMode = config.getBoolean(
                 "interdictionMode",
                 "effects",
